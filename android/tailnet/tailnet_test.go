@@ -1,6 +1,7 @@
 package tailnet
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -62,5 +63,49 @@ func TestProxyRewritesHostAndForwards(t *testing.T) {
 	want := "host=" + target + " path=/api/health"
 	if string(body) != want {
 		t.Fatalf("proxy body = %q, want %q", string(body), want)
+	}
+}
+
+func TestProxyPassesRangeAndBody(t *testing.T) {
+	payload := bytes.Repeat([]byte("0123456789"), 10000)
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Range") == "bytes=100-199" {
+			w.Header().Set("Accept-Ranges", "bytes")
+			w.Header().Set("Content-Range", "bytes 100-199/100000")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(payload[100:200])
+			return
+		}
+		_, _ = w.Write(payload)
+	}))
+	defer backend.Close()
+	target := strings.TrimPrefix(backend.URL, "http://")
+	front := httptest.NewServer(newProxyHandler(target, func(ctx context.Context, network, address string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, target)
+	}))
+	defer front.Close()
+
+	req, err := http.NewRequest(http.MethodGet, front.URL+"/api/stream/test", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Range", "bytes=100-199")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("range request: %v", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read range response: %v", err)
+	}
+	if resp.StatusCode != http.StatusPartialContent {
+		t.Fatalf("status = %d, want 206", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Content-Range"); got != "bytes 100-199/100000" {
+		t.Fatalf("Content-Range = %q", got)
+	}
+	if !bytes.Equal(body, payload[100:200]) {
+		t.Fatalf("range body mismatch: got %d bytes", len(body))
 	}
 }

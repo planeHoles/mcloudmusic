@@ -266,6 +266,7 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.2.2，versionCode 3，minSdk 
 - **v0.2.1 真机反馈修复**：真机上内嵌节点成功上线（获得 `100.x` 地址），但 Mac mini 端 `mcloudmusic` 完全没收到请求。排查确认 Android Network Security Config 对 IP 字面量 `127.0.0.1` 的明文放行不可靠，App 到本机回环代理的 HTTP 被系统拦截。已改为 `base-config cleartextTrafficPermitted=true`（代码仍只访问 `127.0.0.1` 代理），并增加 Go 代理拨号 3 次重试、Kotlin 健康检查 3 次重试、`lastDialError` 状态透传和更明确的错误提示。v0.2.1 已在模拟器重新安装启动通过，真实有效 Auth Key 的端到端复验待真机确认。
 - **v0.2.2 真机复验修复**：v0.2.1 在真机上已经到达 Mac mini，但返回 `HTTP 404: 404 page not found`。原因是原始 TCP 回环代理转发了 `Host: 127.0.0.1:<本地端口>`，Tailscale Serve 按 MagicDNS 主机名路由，因而返回 Go 默认 404。v0.2.2 将回环代理改为 `httputil.ReverseProxy`，在 `Director` 中把 `Host` 重写为目标地址（`<mac-mini>.<tailnet>.ts.net:4580`），保留流式响应与 Range 透传；Go 单测新增 Host 重写与转发断言。v0.2.2 模拟器安装启动通过，待真机复验。
 - **v0.2.3 播放诊断**：曲库已能加载但点播无反应，新增 MediaController 连接失败与 ExoPlayer 播放错误的可见错误卡片（错误码 + 消息），待真机截图定位根因。
+- **模拟器播放仪器测试**：`./gradlew :app:connectedDebugAndroidTest` 在 Android 16 arm64 模拟器上 1/1 通过。测试使用真实 `PlaybackService`、`MediaController`、ExoPlayer 播放本机 HTTP WAV（含 Range），断言 `isPlaying=true` 且位置前进；Go 单测同时覆盖反向代理 Range 透传。结论：Media3 播放栈本身正常；仍需用有效 Auth Key 在模拟器/真机验证 tsnet + Mac mini 真实 FLAC 的完整链路。
 
 ### 8.4 仍待验证/实现
 
