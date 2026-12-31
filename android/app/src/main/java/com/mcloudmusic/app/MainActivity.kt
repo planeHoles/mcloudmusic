@@ -102,33 +102,6 @@ private val Muted = Color(0xFFA9A39C)
 private val Good = Color(0xFF9EE6C4)
 private val Bad = Color(0xFFF08A7A)
 
-data class TailnetStatus(
-    val state: String = "stopped",
-    val proxyAddress: String = "",
-    val target: String = "",
-    val nodeIP: String = "",
-    val hostname: String = "",
-    val activeConnections: Int = 0,
-    val error: String = "",
-    val authUrl: String = "",
-)
-
-fun parseTailnetStatus(raw: String): TailnetStatus = try {
-    val json = JSONObject(raw)
-    TailnetStatus(
-        state = json.optString("state", "stopped"),
-        proxyAddress = json.optString("proxyAddress", ""),
-        target = json.optString("target", ""),
-        nodeIP = json.optString("nodeIP", ""),
-        hostname = json.optString("hostname", ""),
-        activeConnections = json.optInt("activeConnections", 0),
-        error = json.optString("error", ""),
-        authUrl = json.optString("authUrl", ""),
-    )
-} catch (_: Exception) {
-    TailnetStatus()
-}
-
 class MainActivity : ComponentActivity() {
     private lateinit var settings: SettingsStore
     private lateinit var playerConnection: PlayerConnection
@@ -219,7 +192,15 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
         scope.launch {
             loadingHome = true
             error = null
-            val nextHealth = withContext(Dispatchers.IO) { runCatching { MCloudApi.health(base) }.getOrNull() }
+            var nextHealth: HealthData? = null
+            var healthFailure: Throwable? = null
+            for (attempt in 1..3) {
+                val result = withContext(Dispatchers.IO) { runCatching { MCloudApi.health(base) } }
+                nextHealth = result.getOrNull()
+                healthFailure = result.exceptionOrNull()
+                if (nextHealth?.ok == true) break
+                if (attempt < 3) delay(1200)
+            }
             health = nextHealth
             if (nextHealth?.ok == true) {
                 val nextHome = withContext(Dispatchers.IO) { runCatching { MCloudApi.home(base) }.getOrNull() }
@@ -227,7 +208,12 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
                 if (nextHome == null) error = "曲库读取失败，请确认 mcloudmusic 服务在线。"
             } else {
                 home = null
-                error = "内嵌 Tailscale 已启动，但 Mac mini 的 mcloudmusic 尚未响应。请检查目标地址、服务状态与 tailnet ACL。"
+                val detail = healthFailure?.message ?: if (nextHealth?.navidromeOk == false) "Navidrome 未就绪" else null
+                error = buildString {
+                    append("内嵌 Tailscale 已启动，但 Mac mini 的 mcloudmusic 尚未响应。")
+                    if (!detail.isNullOrBlank()) append(" 详情：").append(detail.take(220)).append("。")
+                    append(" 可尝试把目标改为 Mac mini 的 Tailscale IP（100.x.x.x:4580）后重启节点，并确认 tailnet ACL 允许访问 4580。")
+                }
             }
             loadingHome = false
         }
@@ -535,7 +521,7 @@ private fun AuthFields(
         modifier = Modifier.fillMaxWidth(),
         label = { Text("Mac mini mcloudmusic 地址") },
         placeholder = { Text("mac-mini.<tailnet>.ts.net:4580") },
-        supportingText = { Text("host:port，由内嵌 tsnet 通过 MagicDNS 解析") },
+        supportingText = { Text("host:port；MagicDNS 不可用时改用 Mac mini 的 100.x.x.x:4580") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         shape = RoundedCornerShape(16.dp),
@@ -787,6 +773,9 @@ private fun EmbeddedStatusCard(status: TailnetStatus, health: HealthData?, onRef
                 if (health?.navidromeOk == true) "在线 · Subsonic ${health.navidromeVersion ?: ""}" else "等待 mcloudmusic 响应",
             )
             StatusLine("当前连接", "${status.activeConnections} 条")
+            if (status.lastDialError.isNotBlank()) {
+                StatusLine("最近拨号错误", status.lastDialError.take(80))
+            }
         }
     }
 }

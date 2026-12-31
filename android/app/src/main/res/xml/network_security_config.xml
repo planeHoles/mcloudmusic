@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-    </domain-config>
+    <!--
+      Android's Network Security Config matches hostnames, not IP literals
+      reliably. The app only talks HTTP to its own 127.0.0.1 loopback proxy
+      (tsnet carries traffic to the Mac mini inside Go), so cleartext must be
+      permitted here; otherwise requests fail before reaching the proxy.
+    -->
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

@@ -55,13 +55,14 @@ class ModelsTest {
     @Test
     fun parsesTailnetStatusWithoutExposingSecrets() {
         val status = parseTailnetStatus(
-            """{"state":"running","proxyAddress":"127.0.0.1:45678","target":"mac-mini.example:4580","nodeIP":"100.64.0.10","hostname":"mcloudmusic-android","activeConnections":2,"error":""}""",
+            """{"state":"running","proxyAddress":"127.0.0.1:45678","target":"mac-mini.example:4580","nodeIP":"100.64.0.10","hostname":"mcloudmusic-android","activeConnections":2,"error":"","lastDialError":"dial tcp: i/o timeout"}""",
         )
         assertEquals("running", status.state)
         assertEquals("127.0.0.1:45678", status.proxyAddress)
         assertEquals("100.64.0.10", status.nodeIP)
         assertEquals(2, status.activeConnections)
         assertEquals("", status.error)
+        assertEquals("dial tcp: i/o timeout", status.lastDialError)
     }
 
     @Test

@@ -53,6 +53,35 @@ data class HealthData(
     val artists: Int,
 )
 
+data class TailnetStatus(
+    val state: String = "stopped",
+    val proxyAddress: String = "",
+    val target: String = "",
+    val nodeIP: String = "",
+    val hostname: String = "",
+    val activeConnections: Int = 0,
+    val error: String = "",
+    val authUrl: String = "",
+    val lastDialError: String = "",
+)
+
+fun parseTailnetStatus(raw: String): TailnetStatus = try {
+    val json = JSONObject(raw)
+    TailnetStatus(
+        state = json.optString("state", "stopped"),
+        proxyAddress = json.optString("proxyAddress", ""),
+        target = json.optString("target", ""),
+        nodeIP = json.optString("nodeIP", ""),
+        hostname = json.optString("hostname", ""),
+        activeConnections = json.optInt("activeConnections", 0),
+        error = json.optString("error", ""),
+        authUrl = json.optString("authUrl", ""),
+        lastDialError = json.optString("lastDialError", ""),
+    )
+} catch (_: Exception) {
+    TailnetStatus()
+}
+
 private fun JSONObject.nullableString(key: String): String? =
     if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
 

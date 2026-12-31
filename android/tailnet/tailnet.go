@@ -34,15 +34,16 @@ const (
 var (
 	opMu sync.Mutex
 
-	mu           sync.RWMutex
-	state        = "stopped"
-	lastError    = ""
-	proxyAddress = ""
-	targetAddr   = ""
-	nodeIP       = ""
-	authURL      = ""
-	hostname     = defaultHostname
-	activeConns  atomic.Int64
+	mu            sync.RWMutex
+	state         = "stopped"
+	lastError     = ""
+	lastDialError = ""
+	proxyAddress  = ""
+	targetAddr    = ""
+	nodeIP        = ""
+	authURL       = ""
+	hostname      = defaultHostname
+	activeConns   atomic.Int64
 
 	cancelProxy   context.CancelFunc
 	tsServer      *tsnet.Server
@@ -94,6 +95,7 @@ func Start(stateDir, authKey, hostnameArg, controlURL, target string) (string, e
 	mu.Lock()
 	state = "starting"
 	lastError = ""
+	lastDialError = ""
 	proxyAddress = ""
 	targetAddr = cleanTarget
 	hostname = host
@@ -143,6 +145,7 @@ func Start(stateDir, authKey, hostnameArg, controlURL, target string) (string, e
 	mu.Lock()
 	state = "running"
 	lastError = ""
+	lastDialError = ""
 	proxyAddress = ln.Addr().String()
 	nodeIP = ip4.String()
 	if status != nil {
@@ -191,6 +194,7 @@ func stopLocked() {
 		state = "stopped"
 		lastError = ""
 	}
+	lastDialError = ""
 	nodeIP = ""
 	authURL = ""
 	mu.Unlock()
@@ -209,6 +213,7 @@ func Status() string {
 		"hostname":          hostname,
 		"activeConnections": activeConns.Load(),
 		"error":             lastError,
+		"lastDialError":     lastDialError,
 		"authUrl":           authURL,
 	}
 	data, err := json.Marshal(snapshot)
@@ -228,6 +233,7 @@ func setError(message string) {
 	defer mu.Unlock()
 	state = "error"
 	lastError = message
+	lastDialError = ""
 	proxyAddress = ""
 }
 
@@ -295,13 +301,31 @@ func serveConn(ctx context.Context, dial dialFunc, local net.Conn, target string
 	defer activeConns.Add(-1)
 	defer local.Close()
 
-	dialCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-	remote, err := dial(dialCtx, "tcp", target)
-	cancel()
+	var remote net.Conn
+	var err error
+	for attempt := 1; attempt <= 3; attempt++ {
+		dialCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		remote, err = dial(dialCtx, "tcp", target)
+		cancel()
+		if err == nil {
+			break
+		}
+		setDialError(err.Error())
+		if ctx.Err() != nil || attempt == 3 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			writeBadGateway(local, ctx.Err())
+			return
+		case <-time.After(time.Duration(attempt) * 700 * time.Millisecond):
+		}
+	}
 	if err != nil {
 		writeBadGateway(local, err)
 		return
 	}
+	setDialError("")
 	defer remote.Close()
 
 	done := make(chan struct{}, 2)
@@ -330,4 +354,13 @@ func writeBadGateway(conn net.Conn, cause error) {
 		len(body),
 	)
 	_, _ = conn.Write(append([]byte(response), body...))
+}
+
+func setDialError(message string) {
+	if len(message) > 400 {
+		message = message[:400]
+	}
+	mu.Lock()
+	lastDialError = message
+	mu.Unlock()
 }

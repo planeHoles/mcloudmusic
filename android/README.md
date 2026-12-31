@@ -48,7 +48,7 @@
 2. **不写日志、不进 Intent**：Auth Key 不打印、不通过 Intent 传递；保存后 UI 输入框清空，只显示「已保存」。
 3. **密钥生命周期最短化**：`tsnet.Server.Up()` 成功后立即把 `Server.AuthKey` 清空；节点身份持久化在 App 私有目录 `filesDir/tailnet`，后续可复用节点状态。
 4. **无系统 VPN**：Manifest 不声明 `BIND_VPN_SERVICE`，代码不实现 `VpnService`，不创建系统 VPN 配置。
-5. **只监听回环**：Go 代理监听 `127.0.0.1:0`（系统分配随机端口），不监听 `0.0.0.0`；Android 侧 cleartext 仅允许 `127.0.0.1` / `localhost`。
+5. **只监听回环**：Go 代理监听 `127.0.0.1:0`（系统分配随机端口），不监听 `0.0.0.0`；Android 侧代码只访问该回环地址。因 Android Network Security Config 对 IP 字面量放行不可靠，`base-config` 允许 cleartext，仅用于本机代理；Go 侧到 Mac mini 的流量由 tsnet 私网加密。
 6. **禁止备份**：`allowBackup=false`、`fullBackupContent=false`、`dataExtractionRules` 排除备份/设备迁移。
 7. **清除即删除**：设置页「清除密钥」会停止内嵌节点与播放服务、删除 Keystore 密钥、配置和 `filesDir/tailnet` 节点状态。已在 Tailscale 管理台注册的设备仍需在管理台手动撤销。
 
@@ -119,6 +119,7 @@ adb install -r ../artifacts/android/mcloudmusic-debug.apk
 - Android JVM 单元测试 4/4 通过（BFF JSON 解析、health、tailnet 状态）。
 - Debug APK 构建成功；`aapt2`/`apksigner` 审计：包名 `com.mcloudmusic.app`、minSdk 26、targetSdk 35、v2 调试签名、arm64-v8a 原生库、无任何 VPN 权限。
 - **Android 16 arm64 模拟器实测启动成功**，界面正常渲染；通知权限流程正常，无崩溃。
+- **真机反馈修复（v0.2.1）**：内嵌节点已上线但 mcloudmusic 无响应。根因是 Android Network Security Config 对 IP 字面量 `127.0.0.1` 的明文放行不可靠，导致 App 到本机回环代理的 HTTP 请求被系统拦截。已改为允许回环代理明文，并增加代理拨号 3 次重试、健康检查重试、`lastDialError` 透传与更明确的错误提示。v0.2.1 模拟器重新安装启动通过，真实 tailnet 请求待真机复验。
 - **Keystore 加密实测**：输入测试用 Auth Key 与目标地址后，`shared_prefs/mcloud_secrets.xml` 中只有 IV+密文，搜索不到明文；重启 App 后可用同一 Keystore 密钥解密并自动重试。
 - **内嵌 tsnet 实测启动**：模拟器日志出现 `tsnet running state path .../files/tailnet/tailscaled.state`、`tsnet starting with hostname "mcloudmusic-android"`；使用故意无效的测试 key 时，控制面返回 `tailnet up: tsnet.Up: backend: invalid key: unable to validate API key`，App 正常显示错误且进程保持存活。
 - 模拟器验证中发现并修复了两个真实 Android 兼容问题：
