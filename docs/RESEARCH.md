@@ -131,7 +131,17 @@ DSH 专用版比直接装裸 skills 更合适：它能接入 DSH 的工具、子
 4. 鉴权：不要让用户把长期 auth key 写进前端；用 Android Keystore 保存，或走 OAuth/设备授权；最好由 Mac mini 侧或受控后端签发短期 key。
 5. 处理电池、网络切换、状态展示、注销/撤销设备、Tailscale ACL。
 
-这条路能把「Tailscale 集成进 App」做实，但工作量和安全责任都显著高于当前 MVP；建议在 PWA 验证产品形态后再单独立项。
+这条路能把「Tailscale 集成进 App」做实，但工作量和安全责任都显著高于当前 PWA。
+
+### 5.3 本次已落地：`tsnet` + gomobile + 原生 Android
+
+实际实现选择了 `tsnet`（`tailscale.com/tsnet`）而不是直接写 `libtailscale` 的 C/JNI 封装，原因是 tsnet 已经封装了节点状态机、MagicDNS、DERP、WireGuard 与状态持久化，并且可以用 gomobile 直接绑定为 Java API。落地结果：
+
+- `android/tailnet/tailnet.go`：`tsnet.Server` 启动、`tsnet.Dial`、`127.0.0.1` 回环代理、状态 JSON；`android.go` 在 Android/Linux 下引入 `tailscale.com/feature/androidbin`，解决 Android 拒绝 `net.Interfaces()` 的 `netlinkrib: permission denied`。
+- 通过 `gomobile bind -target=android/arm64 -androidapi 26` 生成 14 MB AAR，包含 `libgojni.so`；APK 不声明 `BIND_VPN_SERVICE`，不实现 `VpnService`。
+- Kotlin 侧 `EncryptedSecretStore` 使用 Android Keystore AES-256-GCM 保存 Auth Key 与目标地址；模拟器实测 SharedPreferences 只有 IV+密文，重启后可解密重试。
+- 模拟器实测内嵌 tsnet 启动并到达控制面；故意使用无效测试 key 时返回 `invalid key: unable to validate API key`，App 显示错误且进程存活。另修复了 Android 上 Tailscale `logpolicy` 找不到可写日志目录的 panic（设置 `TS_LOGS_DIR`/`TMPDIR`/`XDG_*` 到 App 私有目录）。
+- 尚未完成：用有效 Auth Key 完成 `tsnet.Up()` 并从设备实际访问 Mac mini；真实设备上的后台播放/锁屏通知与不同 ROM 保活表现。原生 Android 详细说明见 [`android/README.md`](../android/README.md)。
 
 ## 6. 最终架构决策
 

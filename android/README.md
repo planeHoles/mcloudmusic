@@ -1,0 +1,142 @@
+# mcloudmusic Android：把 Tailscale 真正装进 App
+
+这是 mcloudmusic 的原生 Android 客户端（Kotlin + Jetpack Compose + Media3），与根目录的 PWA 共用同一套 Mac mini BFF / Navidrome 曲库。
+
+它不再依赖手机上的 Tailscale App，也不申请 Android `VpnService`：**Tailscale 的用户态网络栈 `tsnet` 被编译成 `libgojni.so`，运行在 App 自己的进程里**。App 只连接本机 `127.0.0.1` 的回环代理，由 Go 侧通过 `tsnet.Dial` 经私网访问 Mac mini。
+
+## 架构
+
+```text
+┌──────────────────────── Android App 进程 ────────────────────────┐
+│                                                                  │
+│  Jetpack Compose UI                                              │
+│      │  OkHttp/HttpURLConnection、Coil、Media3 ExoPlayer         │
+│      ▼                                                           │
+│  http://127.0.0.1:<随机端口>  ← Go 回环 TCP 代理（仅本机监听）   │
+│      │  net.Conn ↔ tsnet.Dial("tcp", "<mac-mini>:4580")          │
+│      ▼                                                           │
+│  tsnet.Server（用户态 Tailscale 节点，内置 WireGuard/DERP/MagicDNS）│
+│      │                                                           │
+│      ▼                                                           │
+│  MediaSessionService（Media3 前台服务 + 通知 + 锁屏控制）         │
+│                                                                  │
+└──────────────────────────────────────────────────────────────────┘
+                              │ 私网 WireGuard
+                              ▼
+              Mac mini :4580 mcloudmusic BFF
+                              │
+                              ▼
+              Navidrome 127.0.0.1:4533 → 网盘挂载
+```
+
+### 关键代码
+
+| 文件 | 作用 |
+| --- | --- |
+| `tailnet/tailnet.go` | Go 侧 `tsnet.Server` 启动、`tsnet.Dial`、回环 TCP 代理、状态 JSON；只暴露 `Start/Stop/Status/Version` 给 gomobile |
+| `tailnet/tailnet_test.go` | target 规范化、502 响应单元测试 |
+| `app/src/main/java/.../EncryptedSecretStore.kt` | Android Keystore AES-256-GCM 加密保存 Auth Key 与目标地址 |
+| `SettingsStore.kt` | 加密凭据与 Control URL/节点名配置 |
+| `PlayerConnection.kt` | Activity 侧 MediaController，把歌曲列表交给后台播放服务 |
+| `PlaybackService.kt` | Media3 `MediaSessionService` + ExoPlayer 前台服务，负责后台播放、通知、锁屏控制 |
+| `MCloudApi.kt` / `Models.kt` | 经回环代理访问 `/api/health`、`/api/home`、`/api/search` |
+| `MainActivity.kt` | Compose UI：内嵌节点配置、状态、曲库、搜索、迷你播放器 |
+
+## 安全设计
+
+1. **Auth Key 不落明文**：用户输入后写入 `EncryptedSecretStore`；密钥由 Android Keystore 生成（AES-256-GCM，不可导出），SharedPreferences 只保存 IV + 密文。目标地址也以同样方式加密。
+2. **不写日志、不进 Intent**：Auth Key 不打印、不通过 Intent 传递；保存后 UI 输入框清空，只显示「已保存」。
+3. **密钥生命周期最短化**：`tsnet.Server.Up()` 成功后立即把 `Server.AuthKey` 清空；节点身份持久化在 App 私有目录 `filesDir/tailnet`，后续可复用节点状态。
+4. **无系统 VPN**：Manifest 不声明 `BIND_VPN_SERVICE`，代码不实现 `VpnService`，不创建系统 VPN 配置。
+5. **只监听回环**：Go 代理监听 `127.0.0.1:0`（系统分配随机端口），不监听 `0.0.0.0`；Android 侧 cleartext 仅允许 `127.0.0.1` / `localhost`。
+6. **禁止备份**：`allowBackup=false`、`fullBackupContent=false`、`dataExtractionRules` 排除备份/设备迁移。
+7. **清除即删除**：设置页「清除密钥」会停止内嵌节点与播放服务、删除 Keystore 密钥、配置和 `filesDir/tailnet` 节点状态。已在 Tailscale 管理台注册的设备仍需在管理台手动撤销。
+
+> Auth Key 是敏感凭据：不要提交到仓库、不要发到聊天里。建议使用短期、带标签的 key，并在不使用时撤销设备。
+
+## 使用前提
+
+- Android 8.0+（minSdk 26），当前 APK 内置 `arm64-v8a` 的 `libgojni.so`（现代 Android 手机）。
+- Mac mini 上的 mcloudmusic BFF 正在运行，并通过 Tailscale Serve 暴露 `4580`（tailnet only）。
+- 手机与 Mac mini 在同一 tailnet；新节点需要被 tailnet ACL 允许访问 Mac mini 的 `4580`。
+- 一个 Tailscale Auth Key（在 Tailscale 管理台生成）。
+
+## 构建
+
+需要：
+
+- Go 1.27+（`gomobile` 要求）
+- JDK 17
+- Android SDK：Platform 35、Build-Tools 35.0.0、Platform-Tools
+- Android NDK（本次验证使用 r30 / `30.0.16248370`）
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+export ANDROID_NDK_HOME=/opt/homebrew/share/android-ndk
+export PATH="/opt/homebrew/bin:$PATH"
+
+# 可选：Go 模块代理；国内网络可用 https://goproxy.cn,direct
+export GOPROXY="${GOPROXY:-https://proxy.golang.org,direct}"
+
+cd android
+./scripts/build-tailnet-aar.sh   # gomobile bind → app/libs/tailnet.aar（arm64-v8a）
+./scripts/build-apk.sh           # JVM 单测 + assembleDebug → ../artifacts/android/mcloudmusic-debug.apk
+```
+
+如果 `$HOME/.android` 不可写（某些沙箱/容器），设置可写目录：
+
+```bash
+export ANDROID_USER_HOME="$PWD/../.android-user-home"
+export GRADLE_USER_HOME="$PWD/../.gradle-user-home"
+```
+
+安装到手机：
+
+```bash
+adb install -r ../artifacts/android/mcloudmusic-debug.apk
+```
+
+> `app/libs/tailnet.aar`、`app/build/` 与 APK 都是构建产物，已在 `.gitignore` 中排除；克隆仓库后按上面两步重建即可。
+
+## 首次使用
+
+1. 在 Tailscale 管理台 → Settings → Keys 生成 Auth Key。
+2. 打开 mcloudmusic，输入 Auth Key。
+3. 输入 Mac mini 的 mcloudmusic 地址：`<mac-mini>.<tailnet>.ts.net:4580`（也可以是 Mac mini 的 `100.x.y.z:4580`）。
+4. Control URL 可留空；使用 Headscale 时填写自建控制面。节点名称默认 `mcloudmusic-android`。
+5. 点「启动内嵌 Tailscale」。首次会向控制面注册节点；成功后页面显示节点 IP、目标地址与回环代理，随后加载曲库。
+6. 点歌曲或「播放整张」开始播放。Activity 退到后台后，Media3 前台服务继续播放；通知栏/锁屏提供播放控制。
+
+设置页可替换 Auth Key、重启节点、停止节点或清除全部本地密钥/状态。
+
+## 已验证 / 未验证
+
+已验证：
+
+- Go 单元测试通过（target 规范化、502 响应、回环代理双向转发）。
+- Android AAR 生成成功，包含 `tailnet/Tailnet.class` 与 `jni/arm64-v8a/libgojni.so`。
+- Android JVM 单元测试 4/4 通过（BFF JSON 解析、health、tailnet 状态）。
+- Debug APK 构建成功；`aapt2`/`apksigner` 审计：包名 `com.mcloudmusic.app`、minSdk 26、targetSdk 35、v2 调试签名、arm64-v8a 原生库、无任何 VPN 权限。
+- **Android 16 arm64 模拟器实测启动成功**，界面正常渲染；通知权限流程正常，无崩溃。
+- **Keystore 加密实测**：输入测试用 Auth Key 与目标地址后，`shared_prefs/mcloud_secrets.xml` 中只有 IV+密文，搜索不到明文；重启 App 后可用同一 Keystore 密钥解密并自动重试。
+- **内嵌 tsnet 实测启动**：模拟器日志出现 `tsnet running state path .../files/tailnet/tailscaled.state`、`tsnet starting with hostname "mcloudmusic-android"`；使用故意无效的测试 key 时，控制面返回 `tailnet up: tsnet.Up: backend: invalid key: unable to validate API key`，App 正常显示错误且进程保持存活。
+- 模拟器验证中发现并修复了两个真实 Android 兼容问题：
+  1. `tsnet.Start()` 调用 Go `net.Interfaces()` 被 Android 拒绝（`netlinkrib: permission denied`）→ 通过 `android.go` 引入 `tailscale.com/feature/androidbin`，注册合成接口回退与 Android DNS/CA 支持。
+  2. Tailscale `logpolicy` 在 Android 上找不到可写日志目录导致 panic → 启动前设置 `TS_LOGS_DIR`、`TMPDIR`、`XDG_CACHE_HOME`、`XDG_DATA_HOME` 到 App 私有目录并创建目录。
+
+尚未由自动化验证（需要真实 Auth Key 与真机）：
+
+- 用**有效** Tailscale Auth Key 完成 `tsnet.Up()`，并从模拟器/手机访问 Mac mini 的 `/api/health` 与音频流。
+- 真实音频播放、后台播放服务通知、锁屏控制在具体 ROM 上的表现（不同厂商省电策略可能影响）。
+- 真实手机上的 Android Keystore（模拟器已验证加密存储与解密重试）。
+
+## 已知限制
+
+- 当前 APK 仅打包 `arm64-v8a`；x86_64 模拟器需要重新以 `-target=android/arm64,android/amd64` 构建 AAR。
+- 需要 Auth Key；尚未实现 Tailscale OAuth 交互登录/设备授权 UI。
+- 曲库/搜索目前覆盖歌曲播放与搜索，专辑详情/歌单/离线下载/Android Auto/Chromecast 尚未实现。
+- 音频直连 mcloudmusic BFF 的原始流（如 FLAC），不转码；与 PWA 共用同一限制。
+- Debug 签名仅用于开发验证，不适合直接分发；正式发布需要自己的 release keystore 与签名配置。
+- 需要 mcloudmusic BFF 在线；只配置 Navidrome 直连地址时不会自动完成 Subsonic 鉴权（本原生客户端设计为复用 BFF）。
+- 没有实现 iOS 版本；iOS 需要独立工程、Network Extension/签名与 App Store 评估。

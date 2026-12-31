@@ -14,6 +14,8 @@
     "build": "tsc --noEmit && vite build && pnpm build:server",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist-server/index.mjs --log-level=warning",
     "start": "node dist-server/index.mjs",
+    "android:aar": "bash android/scripts/build-tailnet-aar.sh",
+    "android:apk": "bash android/scripts/build-apk.sh",
     "test": "node --import tsx --test server/*.test.ts",
     "check": "tsc --noEmit"
   },

@@ -1,0 +1,6 @@
+<resources>
+    <color name="ink">#0A0A0C</color>
+    <color name="ink_surface">#15151A</color>
+    <color name="accent_amber">#F2A65A</color>
+    <color name="text_warm">#F5F1EB</color>
+</resources>

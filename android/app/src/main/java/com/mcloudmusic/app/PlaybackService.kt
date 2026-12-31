@@ -1,0 +1,42 @@
+package com.mcloudmusic.app
+
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+
+/**
+ * Foreground media session service. Media3 owns the notification, audio focus,
+ * lock-screen controls, and keeps playback alive while the Activity is in the
+ * background. Audio URLs point at the loopback proxy owned by the embedded
+ * tsnet node, so no system VPN is involved.
+ */
+class PlaybackService : MediaSessionService() {
+    private var player: ExoPlayer? = null
+    private var mediaSession: MediaSession? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+        val exoPlayer = ExoPlayer.Builder(this)
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+        player = exoPlayer
+        mediaSession = MediaSession.Builder(this, exoPlayer).build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+
+    override fun onDestroy() {
+        mediaSession?.release()
+        mediaSession = null
+        player?.release()
+        player = null
+        super.onDestroy()
+    }
+}

@@ -217,27 +217,55 @@ curl -v http://127.0.0.1:4580/api/health
 4. 本机 `curl http://127.0.0.1:4580/api/health` 正常；
 5. 检查 mac 是否休眠（系统设置 → 电池/节能，允许网络访问唤醒）。
 
-## 8. 下一阶段开发环境
+## 8. Android 原生工程（已落地）
 
-本次没有安装原生移动工具链，因为 PWA 已能完成当前目标。要进入下一阶段：
+### 8.1 新增工具链
 
-### 8.1 Android 壳（优先）
+本次实际安装了：
 
-- 安装 Android Studio 或 Android command-line tools + JDK 17/21 + SDK Platform 35/36；
-- `pnpm add -D @capacitor/cli @capacitor/core @capacitor/android`，`npx cap init` / `npx cap add android`；
-- WebView 指向 `http://<mac-mini>.<tailnet>.ts.net:4580` 或打包离线壳 + 本地资源；
-- 原生桥：`openTailscale()` 调 `Intent` 打开 `com.tailscale.ipn`；`ConnectivityManager` 检测 VPN；
-- 背景播放：用 Media3 `MediaSessionService` + 前台服务替换 WebView audio，或在原生壳内实现；
-- 构建 debug APK：`./gradlew assembleDebug`。
+- Go `1.27.5`（Homebrew）
+- OpenJDK `17.0.21.1`（Homebrew `openjdk@17`）
+- Android SDK Command-line Tools（`/opt/homebrew/share/android-commandlinetools`）
+- Android SDK Platform 35、Build-Tools 35.0.0、Platform-Tools
+- Android NDK `30.0.16248370`
+- `golang.org/x/mobile/cmd/gomobile`
+- Android Emulator + arm64 系统镜像（用于运行时验收）
 
-### 8.2 真正内嵌 Tailscale（探索）
+### 8.2 构建与测试
 
-- 安装 Go + Android NDK；
-- 交叉编译 `tailscale/libtailscale` 为 Android 动态库；
-- JNI 启动 `Tsnet`，用 `TsnetDial` 建本机 HTTP 代理；
-- 鉴权密钥放 Android Keystore，评估 OAuth/短期 key；
-- 与系统 Tailscale 互斥策略、电池、网络切换、注销/撤销。
+```bash
+cd android
+./scripts/build-tailnet-aar.sh
+./scripts/build-apk.sh
+```
 
-### 8.3 iOS
+产物：
 
-- 需要完整 Xcode 与签名/Network Extension 权限；`libtailscale` 有 iOS 构建支持，但 App Store 审核、VPN 权限与后台播放需单独评估。
+- `android/app/libs/tailnet.aar`（gitignored）
+- `artifacts/android/mcloudmusic-debug.apk`（gitignored）
+
+手动验证记录：
+
+```bash
+go test ./...                              # android/tailnet：3 项通过
+./gradlew :app:testDebugUnitTest           # Android JVM：4 项通过
+./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
+```
+
+APK 审计：`com.mcloudmusic.app`，versionName 0.2.0，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
+
+### 8.3 模拟器实测
+
+- 安装并启动 APK，Compose UI 正常渲染，无崩溃；通知权限流程正常。
+- 输入虚构测试 Auth Key 与目标地址后，SharedPreferences 仅出现密文（`tailnet_auth_key_v1` / `tailnet_target_v1`），无明文；重启 App 后可从 Keystore 解密并自动重试。
+- 内嵌 tsnet 启动日志：`tsnet running state path .../files/tailnet/tailscaled.state`、`tsnet starting with hostname "mcloudmusic-android"`。
+- 使用无效测试 key，控制面返回 `tailnet up: tsnet.Up: backend: invalid key: unable to validate API key`；App 正常展示错误、进程存活。说明真实启动链路已到控制面鉴权阶段，但**有效 key 的端到端 tailnet 访问仍需真机/真实 key 验证**。
+- 实测中修复两个 Android 兼容问题：
+  1. Go `net.Interfaces()` 在 Android 被 SELinux 拒绝 → `tailnet/android.go` 引入 `tailscale.com/feature/androidbin`（合成接口回退 + Android DNS/CA）。
+  2. Tailscale `logpolicy` 在 Android 找不到可写日志目录导致 panic → `prepareDirs()` 创建并设置 `TS_LOGS_DIR`、`TMPDIR`、`XDG_CACHE_HOME`、`XDG_DATA_HOME` 到 App 私有目录。
+
+### 8.4 仍待验证/实现
+
+- 用有效 Auth Key 完成 `tsnet.Up()`，验证从设备访问 Mac mini BFF 的 `/api/health` 与 `/api/stream`。
+- 真实音频播放、Media3 前台服务通知、锁屏控制、不同 ROM 的省电/后台保活。
+- iOS：需要完整 Xcode 与签名/Network Extension 权限；`libtailscale` 有 iOS 构建支持，但 App Store 审核、VPN 权限与后台播放需单独评估。

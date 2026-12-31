@@ -81,6 +81,18 @@ mcloudmusic BFF（Node，127.0.0.1:4580）
 4. **不转码**。当前直接流式传输原始音频（如 FLAC）。如要兼容更多编码或省流量，应安装 ffmpeg 或启用 Navidrome 转码。
 5. **不修改你的网盘、Navidrome 曲库或 Tailscale 账号**。部署只新增本地服务、LaunchAgent 与 tailnet Serve 映射。
 
+## Android 原生版：真正内嵌 Tailscale
+
+`android/` 目录是新的原生 Android 工程（Kotlin + Compose + Media3），与 PWA 共用 Mac mini BFF：
+
+- **内嵌 Tailscale**：Go `tsnet` 用户态节点编译为 `libgojni.so` 跑在 App 进程内，不需要手机安装/打开 Tailscale App，也不申请 `VpnService` 或系统 VPN 权限。
+- **本机回环代理**：Go 侧监听 `127.0.0.1:<随机端口>`，通过 `tsnet.Dial` + MagicDNS 访问 Mac mini 的 `:4580`；Android 侧所有 HTTP/封面/音频请求只访问这个回环地址。
+- **Auth Key 管理**：Auth Key 与目标地址由 Android Keystore 的 AES-256-GCM 密钥加密保存，不写日志、不进 Intent；清除密钥会删除 Keystore 密钥、配置与 tsnet 节点状态。
+- **后台播放**：Media3 `MediaSessionService` + ExoPlayer 前台服务，Activity 退到后台后继续播放，提供通知/锁屏控制。
+- **已验证**：Go 单测、Android JVM 单测、AAR 构建、Debug APK 构建与 APK 审计（arm64-v8a、无 VPN 权限、v2 调试签名）；Android 16 arm64 模拟器实测启动、Keystore 密文存储与内嵌 tsnet 启动（故意无效的测试 key 被控制面正确拒绝并显示错误）。真实有效 Auth Key 的端到端 tailnet 连接与后台播放需在真机验证。
+
+构建、安装、安全设计与限制详见 [Android 原生工程说明](android/README.md)。
+
 ## 文档
 
 - [调研报告：pstack、Tempo、Tailscale 集成与架构取舍](docs/RESEARCH.md)
@@ -100,6 +112,7 @@ mcloudmusic/
 ├── public/              PWA manifest、Service Worker、图标
 ├── scripts/             图标生成、服务安装/卸载、Tailscale Serve
 ├── deploy/              LaunchAgent 通用模板
+├── android/             原生 Android 工程（内嵌 tsnet + Media3）
 └── docs/                调研、设计、开发文档
 ```
 
