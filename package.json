@@ -1,0 +1,37 @@
+{
+  "name": "mcloudmusic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A private, cloud-first music room for your Navidrome library over Tailscale.",
+  "engines": {
+    "node": ">=22.20"
+  },
+  "scripts": {
+    "dev": "concurrently -k \"tsx watch server/index.ts\" \"vite --host 127.0.0.1\"",
+    "dev:server": "tsx watch server/index.ts",
+    "dev:web": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build && pnpm build:server",
+    "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist-server/index.mjs --log-level=warning",
+    "start": "node dist-server/index.mjs",
+    "test": "node --import tsx --test server/*.test.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lucide-react": "^1.97.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "esbuild": "^0.28.2",
+    "sharp": "^0.35.6",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

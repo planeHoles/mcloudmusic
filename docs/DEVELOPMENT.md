@@ -1,0 +1,243 @@
+# 开发环境、部署、API 与验证记录
+
+## 1. 本机环境
+
+| 组件 | 版本 / 状态 | 用途 |
+| --- | --- | --- |
+| macOS | 26.5.2（25F84），Apple M4 arm64 | 开发与运行主机 |
+| Node.js | `/opt/homebrew/opt/node/bin/node` = 26.15.1；PATH 默认 `node` = 22.24.0 | 构建、pstack 安装、生产服务 |
+| pnpm | 12.31.0 | 依赖管理 |
+| DSH | 0.4.0-rc.2 | 当前宿主；pstack 插件已装 |
+| dsh-pstack | 0.7.0（pstack 0.15.51） | 已安装到 `web` profile |
+| React / Vite / TypeScript | 19.3.1 / 8.4.6 / 7.1.2 | 前端 |
+| tsx / esbuild | 4.23.18 / 0.28.2 | 开发运行 / 服务端打包 |
+| Playwright | Python 1.58.0 + Chromium 1208 | UI 自动化验收（系统已有，未加入项目依赖） |
+| Navidrome | 1.16.1 | 现有音乐服务，`127.0.0.1:4533` |
+| Tailscale | 1.106.7-td2641f8fb | 现有私网，自定义 socket |
+| ffmpeg | **未安装** | 当前无法转码 |
+| Android SDK / Xcode 完整版 | **未安装** | 本次不产出 APK/IPA |
+
+> 项目脚本通过 `PATH="/opt/homebrew/opt/node/bin:$PATH"` 使用 Node 26；`node@22` 仍留给 DSH 宿主。服务端打包目标为 Node 22，因此生产运行不依赖 tsx。
+
+## 2. 本地开发
+
+```bash
+cd mcloudmusic
+export PATH="/opt/homebrew/opt/node/bin:$PATH"
+pnpm install
+pnpm dev
+```
+
+- Vite：<http://127.0.0.1:5173>，`/api` 代理到 `127.0.0.1:4580`
+- API/生产静态服务：<http://127.0.0.1:4580>
+- 若 4580 被常驻服务占用，开发时改 `MCLOUD_PORT=4581` 并同步修改 `vite.config.ts` 的 proxy，或先 `./scripts/uninstall-service.sh`。
+
+常用脚本：
+
+```bash
+pnpm check          # tsc --noEmit
+pnpm test           # Node test runner，9 个单元测试
+pnpm build          # tsc + vite build + esbuild 服务端打包
+pnpm start          # node dist-server/index.mjs
+pnpm build:server   # 仅重新打包服务端
+```
+
+## 3. 配置
+
+### 3.1 默认读取
+
+| 配置 | 默认值 | 说明 |
+| --- | --- | --- |
+| `MCLOUD_HOST` | `127.0.0.1` | 只监听回环，由 Tailscale Serve 对外 |
+| `MCLOUD_PORT` | `4580` | 服务端口 |
+| `MCLOUD_NAVIDROME_URL` | `http://127.0.0.1:4533` | Navidrome 地址 |
+| `MCLOUD_CONFIG_FILE` | `~/.quark-webdav/connection.txt` | 仅解析 `Navidrome` 段的 Username/Password |
+| `MCLOUD_NAVIDROME_USER` / `MCLOUD_NAVIDROME_PASSWORD` | 未设置 | 显式环境变量优先于连接文件 |
+| `MCLOUD_TAILSCALE_BIN` | `/opt/homebrew/opt/tailscale/bin/tailscale`（存在时） | Tailscale CLI |
+| `MCLOUD_TAILSCALE_SOCKET` | `~/.quark-webdav/tailscale/tailscaled.sock`（存在时） | 自定义 userspace daemon socket |
+| `MCLOUD_NAVIDROME_DB` | `~/.quark-webdav/navidrome/data/navidrome.db` | 只读统计曲库数量；不存在时返回 `null` |
+| `MCLOUD_FEATURED_QUERY` | 空 | 首页「今日精选」选专辑的搜索词；未设置或没有结果时回退到最近入云 |
+
+`.env.example` 仅作示例；当前服务直接用 LaunchAgent 环境变量和默认路径，没有加载 `.env` 文件。
+
+### 3.2 安全
+
+- 凭据只在 Node 进程内使用；前端所有请求走同源 `/api/*`。
+- 服务端不打印凭据；错误只返回概要信息。
+- 监听 `127.0.0.1`；Tailscale Serve 是 tailnet only，不是 Funnel。
+- 封面/流接口校验 ID 字符集，避免路径注入。
+- 收藏/最近播放仅存浏览器 localStorage。
+
+## 4. API
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/health` | Navidrome ping、Tailscale 状态、曲库统计；6s 缓存 |
+| GET | `/api/home` | 编辑精选 + 最近入云 + 随机曲目 + 艺术家 + 曲风；20s 缓存 |
+| GET | `/api/albums?offset=&size=&type=` | 专辑分页；`type` 白名单，默认 `alphabeticalByName`，size 1–60 |
+| GET | `/api/search?q=` | `search3`，歌曲 24 / 专辑 16 / 艺术家 16 |
+| GET | `/api/album/:id` | 专辑与曲目；60s 缓存 |
+| GET/HEAD | `/api/cover/:id?size=` | 封面代理；size 64–1400；缓存 24h |
+| GET/HEAD | `/api/stream/:id` | 原始音频流，透传 Range/Content-Range；不转码 |
+| POST | `/api/cache/clear` | 清空内存缓存（本地调试用） |
+
+## 5. 生产部署
+
+### 5.1 LaunchAgent
+
+```bash
+cd mcloudmusic
+export PATH="/opt/homebrew/opt/node/bin:$PATH"
+pnpm build
+./scripts/install-service.sh
+```
+
+脚本行为：
+
+1. 检查 `dist-server/index.mjs` 存在；
+2. 复制 `dist/` 与 `dist-server/` 到 `~/.mcloudmusic/`；
+3. 读取 `deploy/com.mcloudmusic.plist.template`，按当前用户环境生成 plist 并写入 `~/Library/LaunchAgents/`；
+4. `launchctl bootout` 旧实例 → `bootstrap` 新实例 → `enable`；
+5. 轮询 `http://127.0.0.1:4580/api/health` 直到通过。
+
+运行时：
+
+- 程序：`<node-bin> ~/.mcloudmusic/dist-server/index.mjs`
+- 工作目录：`~/.mcloudmusic`
+- 日志：`~/.mcloudmusic/logs/mcloudmusic.out.log` 与 `.err.log`
+- `RunAtLoad=true`、`KeepAlive=true`、`ThrottleInterval=5`
+
+**为什么不在 `~/Documents` 下跑**：macOS TCC 可能阻止 launchd 启动的 Node 读取/写入 Documents 下的脚本与日志，表现为进程 `state=running` 但日志为空、端口未监听。部署到 `~/.mcloudmusic` 后正常。`artifacts/` 是本地开发与验收产物目录，已被 `.gitignore` 排除。
+
+更新代码后：`pnpm build && ./scripts/install-service.sh`。卸载：`./scripts/uninstall-service.sh`（不删 `~/.mcloudmusic`、源码和收藏）。
+
+### 5.2 Tailscale Serve
+
+```bash
+./scripts/expose-tailnet.sh
+```
+
+等价命令：
+
+```bash
+/opt/homebrew/opt/tailscale/bin/tailscale \
+  --socket="$HOME/.quark-webdav/tailscale/tailscaled.sock" \
+  serve --bg --http=4580 http://127.0.0.1:4580
+```
+
+当前 Serve 配置（脱敏模板）：
+
+```text
+http://<mac-mini>:4533   → Navidrome
+http://<mac-mini>:4580   → mcloudmusic
+http://<mac-mini>:8080   → WebDAV
+```
+
+均标为 `(tailnet only)`。手机连接 Tailscale 后访问 `http://<mac-mini>.<tailnet>.ts.net:4580`。
+
+**本机无法用 MagicDNS 自测**：本机 Tailscale 是 `userspace-networking`，未接管系统 DNS；访问自己的 MagicDNS 域名失败是预期。手机端走 Tailscale 客户端 DNS 可以访问（你原来的 Tempo/Navidrome 也依赖同一路径）。Serve 配置已确认生效，但手机真机访问仍需你确认。
+
+## 6. 验证记录
+
+### 6.1 自动测试
+
+`pnpm test`：9/9 通过。
+
+- `config.test.ts`：只解析 Navidrome 凭据、缺失文件不抛错、环境变量覆盖、非法端口拒绝。
+- `normalize.test.ts`：歌曲默认值/数字转换、专辑/艺术家字段、艺术家索引展平、时长格式。
+
+`pnpm build`：TypeScript 无错误，Vite 产物约 281 kB JS（gzip 86.8 kB）+ 47 kB CSS（gzip 9.6 kB），服务端打包 21 kB。
+
+### 6.2 真实 API 冒烟
+
+```text
+GET /api/health  → 200；Navidrome 在线；Tailscale Running；曲库计数非零
+GET /api/home    → 200；返回精选专辑与曲目、随机曲目、艺术家
+GET /api/search?q=<artist> → 200；返回歌曲 / 专辑 / 艺术家分组
+GET /api/cover/... → 200 image/jpeg
+GET /api/stream/:id（Range 0-2047）→ 206 audio/flac；Content-Range 正常
+```
+
+### 6.3 浏览器验收（Playwright，系统已有）
+
+移动端 390×844（DPR 2，触屏）：
+
+- 首页加载并显示编辑精选专辑；
+- 点播放精选专辑 → 队列建立，实际曲目开始播放；
+- `navigator.mediaSession.playbackState` 从 `playing` 到暂停后的 `paused`；
+- 全屏播放器进度连续推进（如 `0:02 → 0:06`），确认不是静态时间；
+- 收藏后 `aria-pressed=true`，我的页收藏出现 1 首；
+- 队列抽屉显示曲目并可以关闭；
+- 探索：加载专辑网格；搜索艺术家返回艺术家/专辑/歌曲分组；打开专辑详情显示曲目；
+- 页面无横向溢出；无失败请求；控制台仅 Chromium 对 `theme-color` 的一条无害提示。
+
+桌面端 1440×900：
+
+- 三栏布局（rail/main/player），无横向溢出；标题单行；
+- 播放时右侧面板进度推进，无缓冲卡死；
+- 导航到探索、我的均正常。
+
+离线恢复：
+
+- 拦截全部 `/api/**` → 显示「云端暂时失联」；
+- 解除拦截并点「重新检测」→ 自动回到首页，离线页消失。
+
+验收截图包含个人曲库内容，仅保存在本机 `artifacts/screens/`，已被 `.gitignore` 排除，不进入仓库。
+
+## 7. 排查
+
+### 播放卡在 0:00 / 一直转圈
+
+1. 确认 `curl http://127.0.0.1:4580/api/health` 正常。
+2. 确认 Navidrome 可流式播放：`curl -r 0-2047 .../api/stream/:id` 返回 206。
+3. 大量封面与音频共用同源连接；封面已改为 IntersectionObserver 懒加载，若仍慢，检查夸克网盘挂载与 Navidrome 日志。
+4. 当前曲目是 33 MB 级 FLAC；首播缓冲 1–3 秒属正常。若长期卡住，安装 ffmpeg 或配置转码。
+
+### 服务启动失败
+
+```bash
+launchctl print gui/$(id -u)/com.mcloudmusic.service | grep -E 'state =|last exit code|pid ='
+tail -50 ~/.mcloudmusic/logs/mcloudmusic.err.log
+curl -v http://127.0.0.1:4580/api/health
+```
+
+若日志为空且端口未监听，检查是否把脚本放回 Documents 下被 TCC 拦截。
+
+### 封面不显示
+
+- 部分专辑在 Navidrome 有 `coverArt` ID，但实际取图失败；前端会显示 Disc3 占位。
+- 艺术家默认白星是 Navidrome 的占位图。
+- 若全部封面不显示，检查 `/api/cover/:id` 与夸克挂载。
+
+### 手机打不开 tailnet 地址
+
+1. 手机 Tailscale 已连接且与 Mac mini 同一 tailnet；
+2. 手机访问 `http://<mac-mini>.<tailnet>.ts.net:4533` 是否能打开 Navidrome（验证旧链路）；
+3. 在 Mac mini 上 `tailscale --socket=... serve status` 确认 4580 映射存在；
+4. 本机 `curl http://127.0.0.1:4580/api/health` 正常；
+5. 检查 mac 是否休眠（系统设置 → 电池/节能，允许网络访问唤醒）。
+
+## 8. 下一阶段开发环境
+
+本次没有安装原生移动工具链，因为 PWA 已能完成当前目标。要进入下一阶段：
+
+### 8.1 Android 壳（优先）
+
+- 安装 Android Studio 或 Android command-line tools + JDK 17/21 + SDK Platform 35/36；
+- `pnpm add -D @capacitor/cli @capacitor/core @capacitor/android`，`npx cap init` / `npx cap add android`；
+- WebView 指向 `http://<mac-mini>.<tailnet>.ts.net:4580` 或打包离线壳 + 本地资源；
+- 原生桥：`openTailscale()` 调 `Intent` 打开 `com.tailscale.ipn`；`ConnectivityManager` 检测 VPN；
+- 背景播放：用 Media3 `MediaSessionService` + 前台服务替换 WebView audio，或在原生壳内实现；
+- 构建 debug APK：`./gradlew assembleDebug`。
+
+### 8.2 真正内嵌 Tailscale（探索）
+
+- 安装 Go + Android NDK；
+- 交叉编译 `tailscale/libtailscale` 为 Android 动态库；
+- JNI 启动 `Tsnet`，用 `TsnetDial` 建本机 HTTP 代理；
+- 鉴权密钥放 Android Keystore，评估 OAuth/短期 key；
+- 与系统 Tailscale 互斥策略、电池、网络切换、注销/撤销。
+
+### 8.3 iOS
+
+- 需要完整 Xcode 与签名/Network Extension 权限；`libtailscale` 有 iOS 构建支持，但 App Store 审核、VPN 权限与后台播放需单独评估。
