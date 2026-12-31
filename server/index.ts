@@ -287,6 +287,13 @@ function createApi(config: AppConfig) {
       json(res, 200, await album(safeId(decodeURIComponent(albumMatch[1]), '专辑')))
       return true
     }
+    const lyricsMatch = path.match(/^\/api\/lyrics\/([^/]+)$/)
+    if (lyricsMatch) {
+      const id = safeId(decodeURIComponent(lyricsMatch[1]), '歌曲')
+      const lyrics = await cached(`lyrics:${id}`, 5 * 60_000, () => client.getLyrics(id))
+      json(res, 200, { songId: id, ...lyrics })
+      return true
+    }
     const coverMatch = path.match(/^\/api\/cover\/([^/]+)$/)
     if (coverMatch) {
       const id = safeId(decodeURIComponent(coverMatch[1]), '封面')

@@ -71,4 +71,23 @@ class ModelsTest {
         assertEquals("stopped", status.state)
         assertEquals("", status.proxyAddress)
     }
+
+    @Test
+    fun parsesAlbumDetailAndSyncedLyrics() {
+        val album = parseAlbumPayload(
+            """{"album":{"id":"a1","name":"Album X","artist":"Artist A","songCount":2},"songs":[{"id":"s1","title":"Sample Song","artist":"Artist A","album":"Album X","duration":200}]}""",
+        )
+        assertEquals("Album X", album.album.name)
+        assertEquals(1, album.songs.size)
+        assertEquals("Sample Song", album.songs[0].title)
+
+        val lyrics = parseLyrics(
+            """{"songId":"s1","synced":true,"source":"structured","lines":[{"start":0,"text":"Title"},{"start":1200,"text":"First line"},{"start":null,"text":"UnsYNCED"}]}""",
+        )
+        assertTrue(lyrics.synced)
+        assertEquals("structured", lyrics.source)
+        assertEquals(3, lyrics.lines.size)
+        assertEquals(1200L, lyrics.lines[1].startMs)
+        assertNull(lyrics.lines[2].startMs)
+    }
 }

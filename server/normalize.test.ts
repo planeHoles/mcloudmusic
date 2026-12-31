@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { flattenArtists, formatDuration, normalizeAlbum, normalizeArtist, normalizeSong } from './normalize.ts'
+import {
+  flattenArtists,
+  formatDuration,
+  normalizeAlbum,
+  normalizeArtist,
+  normalizePlainLyrics,
+  normalizeSong,
+  normalizeStructuredLyrics,
+} from './normalize.ts'
 
 test('normalizeSong fills safe defaults and coerces numeric fields', () => {
   const song = normalizeSong({
@@ -57,4 +65,35 @@ test('formatDuration renders minutes and zero-padded seconds', () => {
   assert.equal(formatDuration(315), '5:15')
   assert.equal(formatDuration(59.9), '0:59')
   assert.equal(formatDuration(Number.NaN), '0:00')
+})
+
+test('normalizeStructuredLyrics keeps timestamps and removes blank lines', () => {
+  const lyrics = normalizeStructuredLyrics({
+    lyricsList: {
+      structuredLyrics: [{
+        synced: true,
+        line: [
+          { start: 0, value: 'Title' },
+          { start: 1230, value: 'First line' },
+          { start: 2500, value: '   ' },
+        ],
+      }],
+    },
+  })
+  assert.ok(lyrics)
+  assert.equal(lyrics.synced, true)
+  assert.deepEqual(lyrics.lines, [
+    { start: 0, text: 'Title' },
+    { start: 1230, text: 'First line' },
+  ])
+  assert.equal(lyrics.source, 'structured')
+})
+
+test('normalizePlainLyrics splits text and returns an empty result when absent', () => {
+  const plain = normalizePlainLyrics({ lyrics: { value: 'line one\n\nline two' } })
+  assert.equal(plain.synced, false)
+  assert.deepEqual(plain.lines.map((line) => line.text), ['line one', 'line two'])
+  assert.equal(plain.source, 'plain')
+  assert.deepEqual(normalizePlainLyrics({}).lines, [])
+  assert.equal(normalizePlainLyrics({}).source, 'none')
 })

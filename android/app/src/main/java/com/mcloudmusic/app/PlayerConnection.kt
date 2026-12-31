@@ -137,6 +137,15 @@ class PlayerConnection(private val context: Context) {
         controller?.pause()
     }
 
+    fun next() {
+        controller?.seekToNextMediaItem()
+    }
+
+    fun previous() {
+        val active = controller ?: return
+        if (active.currentPosition > 3000L) active.seekTo(0L) else active.seekToPreviousMediaItem()
+    }
+
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs.coerceAtLeast(0L))
     }

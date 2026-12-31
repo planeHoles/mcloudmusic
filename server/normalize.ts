@@ -35,6 +35,18 @@ export interface Artist {
   albumCount: number
 }
 
+export interface LyricLine {
+  start: number | null
+  text: string
+}
+
+export interface Lyrics {
+  synced: boolean
+  lines: LyricLine[]
+  plain: string | null
+  source: 'structured' | 'plain' | 'none'
+}
+
 type Raw = Record<string, any>
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -96,4 +108,35 @@ export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return '0:00'
   const total = Math.floor(seconds)
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+export function normalizeStructuredLyrics(raw: Raw): Lyrics | null {
+  const structured = raw?.lyricsList?.structuredLyrics?.[0]
+  const rawLines = Array.isArray(structured?.line) ? structured.line : []
+  const lines: LyricLine[] = rawLines
+    .map((line: Raw) => {
+      const value = typeof line?.value === 'string' ? line.value : typeof line?.text === 'string' ? line.text : ''
+      const start = line?.start !== undefined && line?.start !== null && Number.isFinite(Number(line.start))
+        ? Math.max(0, Math.round(Number(line.start)))
+        : null
+      return { start, text: value.trimEnd() }
+    })
+    .filter((line: LyricLine) => line.text.length > 0)
+  if (!lines.length) return null
+  return {
+    synced: Boolean(structured?.synced) || lines.some((line) => line.start !== null && line.start > 0),
+    lines,
+    plain: null,
+    source: 'structured',
+  }
+}
+
+export function normalizePlainLyrics(raw: Raw): Lyrics {
+  const value = typeof raw?.lyrics?.value === 'string' ? raw.lyrics.value : ''
+  const lines: LyricLine[] = value
+    .split(/\r?\n/)
+    .map((text: string) => ({ start: null, text }))
+    .filter((line: LyricLine) => line.text.trim().length > 0)
+  if (!lines.length) return { synced: false, lines: [], plain: null, source: 'none' }
+  return { synced: false, lines, plain: value, source: 'plain' }
 }

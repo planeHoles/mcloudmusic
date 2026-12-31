@@ -4,9 +4,12 @@ import {
   flattenArtists,
   normalizeAlbum,
   normalizeArtist,
+  normalizePlainLyrics,
   normalizeSong,
+  normalizeStructuredLyrics,
   type Album,
   type Artist,
+  type Lyrics,
   type Song,
 } from './normalize.ts'
 
@@ -89,6 +92,23 @@ export class SubsonicClient {
   async getRandomSongs(size = 20): Promise<Song[]> {
     const body = await this.request('getRandomSongs', { size })
     return (body.randomSongs?.song ?? []).map(normalizeSong)
+  }
+
+  async getSong(id: string): Promise<Song> {
+    const body = await this.request('getSong', { id })
+    return normalizeSong(body.song ?? {})
+  }
+
+  async getLyrics(id: string): Promise<Lyrics> {
+    const structuredBody = await this.request('getLyricsBySongId', { id }).catch(() => null)
+    if (structuredBody) {
+      const structured = normalizeStructuredLyrics(structuredBody)
+      if (structured) return structured
+    }
+    const song = await this.getSong(id)
+    const plainBody = await this.request('getLyrics', { artist: song.artist, title: song.title }).catch(() => null)
+    if (plainBody) return normalizePlainLyrics(plainBody)
+    return { synced: false, lines: [], plain: null, source: 'none' }
   }
 
   async getArtists(): Promise<Artist[]> {

@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.2.2，versionCode 3，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
+APK 审计：`com.mcloudmusic.app`，versionName 0.3.0，versionCode 6，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
 
 ### 8.3 模拟器实测
 
@@ -268,6 +268,7 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.2.2，versionCode 3，minSdk 
 - **v0.2.3 播放诊断**：曲库已能加载但点播无反应，新增 MediaController 连接失败与 ExoPlayer 播放错误的可见错误卡片（错误码 + 消息），待真机截图定位根因。
 - **模拟器播放仪器测试**：`./gradlew :app:connectedDebugAndroidTest` 在 Android 16 arm64 模拟器上 1/1 通过。测试使用真实 `PlaybackService`、`MediaController`、ExoPlayer 播放本机 HTTP WAV（含 Range），断言 `isPlaying=true` 且位置前进；Go 单测同时覆盖反向代理 Range 透传。结论：Media3 播放栈本身正常；仍需用有效 Auth Key 在模拟器/真机验证 tsnet + Mac mini 真实 FLAC 的完整链路。
 - **模拟器真实 BFF/FLAC 直连验证（v0.2.4 debug harness）**：`adb reverse tcp:4580 tcp:4580` + `am start ... --ez dev_local_bff true`，真实曲库加载成功；点「播放整张」后 `dumpsys media_session` 为 `PLAYING`，position≈3s、buffered≈53s，logcat 无 ExoPlayer/HTTP 错误。临时 Go live test 对真实 BFF 的 `/api/health`、`/api/home`、`/api/stream`（Range 64KB FLAC）透传通过。该验证不依赖手机与 Auth Key，可作为后续快速回归基线；tsnet 最终一跳仍需真机/有效 key 验证。
+- **v0.3.0 专辑与歌词实测**：模拟器真实 BFF 下点击「最近入云」专辑进入详情、点歌播放成功；点迷你播放器进入「正在播放」，BFF `/api/lyrics/:id` 返回 27 行同步歌词，界面显示并高亮当前行；系统返回键回到首页。新增 BFF 单测覆盖结构化/纯文本歌词解析，总计 11/11 通过；Android JVM 单测 5/5 通过。
 
 ### 8.4 仍待验证/实现
 

@@ -26,6 +26,16 @@ object MCloudApi {
         parseSearch(get("$baseUrl/api/search?q=$encoded"))
     }
 
+    suspend fun album(baseUrl: String, albumId: String): AlbumPayload = withContext(Dispatchers.IO) {
+        val encoded = URLEncoder.encode(albumId, "UTF-8")
+        parseAlbumPayload(get("$baseUrl/api/album/$encoded"))
+    }
+
+    suspend fun lyrics(baseUrl: String, songId: String): LyricsData = withContext(Dispatchers.IO) {
+        val encoded = URLEncoder.encode(songId, "UTF-8")
+        parseLyrics(get("$baseUrl/api/lyrics/$encoded"))
+    }
+
     fun coverUrl(baseUrl: String, coverArt: String?, size: Int = 420): String? {
         if (coverArt.isNullOrBlank()) return null
         return "$baseUrl/api/cover/${URLEncoder.encode(coverArt, "UTF-8")}?size=$size"

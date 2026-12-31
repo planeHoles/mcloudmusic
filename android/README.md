@@ -142,7 +142,7 @@ adb shell am start -n com.mcloudmusic.app/.MainActivity --ez dev_local_bff true
 
 - Go 单元测试通过（target 规范化、Host 重写、HTTP 反向代理转发、Range 透传）。
 - Android AAR 生成成功，包含 `tailnet/Tailnet.class` 与 `jni/arm64-v8a/libgojni.so`。
-- Android JVM 单元测试 4/4 通过（BFF JSON 解析、health、tailnet 状态）。
+- Android JVM 单元测试 5/5 通过（BFF JSON 解析、health、tailnet 状态、专辑详情、同步歌词）。
 - Debug APK 构建成功；`aapt2`/`apksigner` 审计：包名 `com.mcloudmusic.app`、minSdk 26、targetSdk 35、v2 调试签名、arm64-v8a 原生库、无任何 VPN 权限。
 - **Android 16 arm64 模拟器实测启动成功**，界面正常渲染；通知权限流程正常，无崩溃。
 - **真机反馈修复（v0.2.1）**：内嵌节点已上线但 mcloudmusic 无响应。根因是 Android Network Security Config 对 IP 字面量 `127.0.0.1` 的明文放行不可靠，导致 App 到本机回环代理的 HTTP 请求被系统拦截。已改为允许回环代理明文，并增加代理拨号 3 次重试、健康检查重试、`lastDialError` 透传与更明确的错误提示。v0.2.1 模拟器重新安装启动通过，真实 tailnet 请求待真机复验。
@@ -150,6 +150,7 @@ adb shell am start -n com.mcloudmusic.app/.MainActivity --ez dev_local_bff true
 - **播放诊断（v0.2.3）**：真机已能刷出曲库，但点播无反应。v0.2.3 增加 MediaController 连接失败与 ExoPlayer `onPlayerError` 的可见错误卡片（含错误码和消息），便于定位是服务绑定、音频流、解码还是输出问题；待真机截图确认根因。
 - **Android 模拟器播放仪器测试通过**：`./gradlew :app:connectedDebugAndroidTest` 在 Android 16 arm64 模拟器上运行 `PlaybackServiceTest` 通过。测试启动真实 `PlaybackService`、通过 `MediaController` 绑定、由 ExoPlayer 播放本机 `127.0.0.1` HTTP 服务器提供的带 Range 的 WAV 音频，断言 `isPlaying=true` 且播放位置前进。证明 Android Media3 播放栈、服务绑定、明文回环 HTTP 与 Range 播放可用；但**带真实有效 Auth Key 的 tsnet + Mac mini 真实 FLAC 端到端播放尚未在模拟器验证**（需要有效 Auth Key）。
 - **模拟器真实 BFF/FLAC 播放通过（debug 直连）**：通过 `adb reverse` + `dev_local_bff` 加载真实曲库并播放真实 FLAC，MediaSession 状态 `PLAYING`、进度前进、缓冲正常、无 ExoPlayer 错误；Go 代理对真实 BFF 的 health/home/stream Range 透传也通过。该模式跳过 tsnet，用于把 App/Media3/HTTP 问题与 tsnet 问题分开定位。
+- **v0.3.0 专辑选择 + 歌词显示（模拟器实测）**：首页精选封面/标题整块可点，打开专辑详情；新增「最近入云」横向专辑卡与搜索相关专辑卡。专辑详情含封面、艺术家、歌曲列表与「播放整张」；点歌曲行可播放。迷你播放器可点开「正在播放」，显示进度、上一首/播放暂停/下一首，并从 BFF `/api/lyrics/:id` 加载 Navidrome `getLyricsBySongId` 同步歌词，随播放时间高亮当前行；无歌词显示「这首歌暂无歌词」。系统返回键已接入专辑详情/正在播放页。模拟器实测：专辑卡→详情→点歌→迷你播放器→正在播放→歌词显示/高亮→系统返回，均通过。
 - **Keystore 加密实测**：输入测试用 Auth Key 与目标地址后，`shared_prefs/mcloud_secrets.xml` 中只有 IV+密文，搜索不到明文；重启 App 后可用同一 Keystore 密钥解密并自动重试。
 - **内嵌 tsnet 实测启动**：模拟器日志出现 `tsnet running state path .../files/tailnet/tailscaled.state`、`tsnet starting with hostname "mcloudmusic-android"`；使用故意无效的测试 key 时，控制面返回 `tailnet up: tsnet.Up: backend: invalid key: unable to validate API key`，App 正常显示错误且进程保持存活。
 - 模拟器验证中发现并修复了两个真实 Android 兼容问题：

@@ -43,6 +43,22 @@ data class SearchData(
     val artists: List<Artist>,
 )
 
+data class AlbumPayload(
+    val album: Album,
+    val songs: List<Song>,
+)
+
+data class LyricLine(
+    val startMs: Long?,
+    val text: String,
+)
+
+data class LyricsData(
+    val synced: Boolean,
+    val lines: List<LyricLine>,
+    val source: String,
+)
+
 data class HealthData(
     val ok: Boolean,
     val navidromeOk: Boolean,
@@ -175,5 +191,34 @@ fun parseHealth(raw: String): HealthData {
         songs = library?.optInt("songs", 0) ?: 0,
         albums = library?.optInt("albums", 0) ?: 0,
         artists = library?.optInt("artists", 0) ?: 0,
+    )
+}
+
+fun parseAlbumPayload(raw: String): AlbumPayload {
+    val root = JSONObject(raw)
+    return AlbumPayload(
+        album = parseAlbum(root.optJSONObject("album") ?: JSONObject()),
+        songs = root.optJSONArray("songs").songs(),
+    )
+}
+
+fun parseLyrics(raw: String): LyricsData {
+    val root = JSONObject(raw)
+    val array = root.optJSONArray("lines")
+    val lines = buildList {
+        if (array != null) {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val text = item.optString("text", "")
+                if (text.isBlank()) continue
+                val start = if (item.has("start") && !item.isNull("start")) item.optLong("start", 0L) else null
+                add(LyricLine(start, text))
+            }
+        }
+    }
+    return LyricsData(
+        synced = root.optBoolean("synced", false),
+        lines = lines,
+        source = root.optString("source", "none"),
     )
 }
