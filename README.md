@@ -89,7 +89,7 @@ mcloudmusic BFF（Node，127.0.0.1:4580）
 - **本机回环代理**：Go 侧监听 `127.0.0.1:<随机端口>`，通过 `tsnet.Dial` + MagicDNS 访问 Mac mini 的 `:4580`；Android 侧所有 HTTP/封面/音频请求只访问这个回环地址。
 - **Auth Key 管理**：Auth Key 与目标地址由 Android Keystore 的 AES-256-GCM 密钥加密保存，不写日志、不进 Intent；清除密钥会删除 Keystore 密钥、配置与 tsnet 节点状态。
 - **后台播放**：Media3 `MediaSessionService` + ExoPlayer 前台服务，Activity 退到后台后继续播放，提供通知/锁屏控制。
-- **已验证**：Go 单测、Android JVM 单测、AAR 构建、Debug APK 构建与 APK 审计（arm64-v8a、无 VPN 权限、v2 调试签名）；Android 16 arm64 模拟器实测启动、Keystore 密文存储与内嵌 tsnet 启动（故意无效的测试 key 被控制面正确拒绝并显示错误）。v0.2.1 修复回环明文策略与重试；v0.2.2 将回环代理改为 HTTP 反向代理并重写 Host，修复 Tailscale Serve 的 404；真实有效 Auth Key 的端到端 tailnet 连接与后台播放待真机复验。
+- **已验证**：Go 单测、Android JVM 单测、AAR 构建、Debug APK 构建与 APK 审计（arm64-v8a、无 VPN 权限、v2 调试签名）；Android 16 arm64 模拟器实测启动、Keystore 密文存储与内嵌 tsnet 启动（故意无效的测试 key 被控制面正确拒绝并显示错误）。v0.2.1 修复回环明文策略与重试；v0.2.2 修复 Tailscale Serve 的 Host/404；v0.2.3 增加播放器连接与播放错误诊断；真实有效 Auth Key 的端到端播放与后台保活待真机复验。
 
 构建、安装、安全设计与限制详见 [Android 原生工程说明](android/README.md)。
 

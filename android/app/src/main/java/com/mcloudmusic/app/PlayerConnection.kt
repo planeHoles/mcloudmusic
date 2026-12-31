@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -21,6 +22,8 @@ data class PlayerSnapshot(
     val duration: Long = 0,
     val buffering: Boolean = false,
     val mediaId: String? = null,
+    val error: String? = null,
+    val connectionError: String? = null,
 )
 
 /**
@@ -31,11 +34,26 @@ class PlayerConnection(private val context: Context) {
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var pendingPlay: Triple<List<Song>, Int, String>? = null
+    private var lastError: String? = null
+    private var lastConnectionError: String? = null
     var onUpdate: ((PlayerSnapshot) -> Unit)? = null
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             onUpdate?.invoke(snapshotOf(player))
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            lastError = buildString {
+                append("播放失败：").append(error.errorCodeName)
+                error.message?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
+            }.take(260)
+            controller?.let { onUpdate?.invoke(snapshotOf(it)) }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) lastError = null
+            controller?.let { onUpdate?.invoke(snapshotOf(it)) }
         }
     }
 
@@ -50,15 +68,18 @@ class PlayerConnection(private val context: Context) {
                 try {
                     val connected = pending.get()
                     controller = connected
+                    lastConnectionError = null
                     connected.addListener(listener)
                     onUpdate?.invoke(snapshotOf(connected))
                     pendingPlay?.let { pending ->
                         pendingPlay = null
                         play(pending.first, pending.second, pending.third)
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     controller = null
-                    onUpdate?.invoke(PlayerSnapshot())
+                    future = null
+                    lastConnectionError = "播放器服务连接失败：${e.message ?: e.javaClass.simpleName}"
+                    onUpdate?.invoke(PlayerSnapshot(connectionError = lastConnectionError))
                 }
             },
             ContextCompat.getMainExecutor(context),
@@ -77,6 +98,8 @@ class PlayerConnection(private val context: Context) {
 
     fun play(songs: List<Song>, startIndex: Int, baseUrl: String) {
         if (songs.isEmpty()) return
+        lastError = null
+        lastConnectionError = null
         val active = controller
         if (active == null) {
             pendingPlay = Triple(songs, startIndex, baseUrl)
@@ -118,7 +141,7 @@ class PlayerConnection(private val context: Context) {
         controller?.seekTo(positionMs.coerceAtLeast(0L))
     }
 
-    fun snapshot(): PlayerSnapshot = controller?.let { snapshotOf(it) } ?: PlayerSnapshot()
+    fun snapshot(): PlayerSnapshot = controller?.let { snapshotOf(it) } ?: PlayerSnapshot(connectionError = lastConnectionError)
 
     private fun snapshotOf(player: Player): PlayerSnapshot {
         val metadata = player.currentMediaItem?.mediaMetadata
@@ -132,6 +155,8 @@ class PlayerConnection(private val context: Context) {
             duration = player.duration.takeIf { it > 0L } ?: 0L,
             buffering = player.playbackState == Player.STATE_BUFFERING,
             mediaId = player.currentMediaItem?.mediaId,
+            error = lastError,
+            connectionError = lastConnectionError,
         )
     }
 }

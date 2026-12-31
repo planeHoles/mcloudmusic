@@ -110,6 +110,20 @@ adb install -r ../artifacts/android/mcloudmusic-debug.apk
 
 设置页可替换 Auth Key、重启节点、停止节点或清除全部本地密钥/状态。
 
+## Auth Key 的更优雅方案
+
+当前版本使用 Auth Key 是为了让 `tsnet` 首次注册节点。它的限制需要区分清楚：
+
+- **Auth Key 只在首次注册新节点时使用**；节点身份持久化在 App 私有目录 `filesDir/tailnet`。正常升级 App、重启 App 不需要重新输入 key；只有卸载/清除数据后节点身份丢失，才需要再次注册。
+- **一次性/临时（ephemeral）key 卸载重装后必然失效**；改用 reusable、非 ephemeral 的 key 可以在有效期内重装复用。
+- Auth Key 的 90 天是注册密钥有效期，不是已注册节点的存活期；已注册节点不会因 key 到期掉线。节点的 key expiry 是另一项设置，可在 Tailscale 管理台对设备关闭 key expiry。
+
+更优雅的长期方案（尚未实现，建议作为下一步）：
+
+1. **浏览器交互登录（推荐）**：`tsnet` 支持不传 Auth Key，启动后在 `UserLogf`/状态里给出登录 URL，用户在浏览器用 Tailscale 账号确认即可注册节点。App 只需展示「用 Tailscale 登录」按钮，不需要用户复制/保管 90 天 key；节点状态仍持久化在 App 私有目录。卸载重装后重新点一次浏览器登录即可，不再有 auth key 过期问题。
+2. **短期保留 Auth Key**：改用 reusable 非 ephemeral key，并在 Tailscale 管理台关闭该 Android 节点的 key expiry；重装时重新粘贴同一个 reusable key。
+3. **不内嵌节点**：改用系统 Tailscale App + PWA（完全无 key），或由 Mac mini BFF 持有 OAuth client 动态签发短期 key（需要额外配对/鉴权设计，不把 client secret 放进 APK）。
+
 ## 已验证 / 未验证
 
 已验证：
@@ -121,6 +135,7 @@ adb install -r ../artifacts/android/mcloudmusic-debug.apk
 - **Android 16 arm64 模拟器实测启动成功**，界面正常渲染；通知权限流程正常，无崩溃。
 - **真机反馈修复（v0.2.1）**：内嵌节点已上线但 mcloudmusic 无响应。根因是 Android Network Security Config 对 IP 字面量 `127.0.0.1` 的明文放行不可靠，导致 App 到本机回环代理的 HTTP 请求被系统拦截。已改为允许回环代理明文，并增加代理拨号 3 次重试、健康检查重试、`lastDialError` 透传与更明确的错误提示。v0.2.1 模拟器重新安装启动通过，真实 tailnet 请求待真机复验。
 - **真机复验修复（v0.2.2）**：v0.2.1 在真机上已能到达 Mac mini，但返回 `HTTP 404: 404 page not found`。原因是原回环代理原样转发了 `Host: 127.0.0.1:<本地端口>`，而 Tailscale Serve 按 Mac mini 的 MagicDNS 主机名路由。v0.2.2 将回环代理改为 HTTP 反向代理（`httputil.ReverseProxy`），转发时把 `Host` 重写为目标的 `<mac-mini>.<tailnet>.ts.net:4580`；保留 Range/流式响应，并继续使用 tsnet.Dial 的 3 次重试。Go 代理单测覆盖 Host 重写与转发，v0.2.2 模拟器安装启动通过，待真机复验。
+- **播放诊断（v0.2.3）**：真机已能刷出曲库，但点播无反应。v0.2.3 增加 MediaController 连接失败与 ExoPlayer `onPlayerError` 的可见错误卡片（含错误码和消息），便于定位是服务绑定、音频流、解码还是输出问题；待真机截图确认根因。
 - **Keystore 加密实测**：输入测试用 Auth Key 与目标地址后，`shared_prefs/mcloud_secrets.xml` 中只有 IV+密文，搜索不到明文；重启 App 后可用同一 Keystore 密钥解密并自动重试。
 - **内嵌 tsnet 实测启动**：模拟器日志出现 `tsnet running state path .../files/tailnet/tailscaled.state`、`tsnet starting with hostname "mcloudmusic-android"`；使用故意无效的测试 key 时，控制面返回 `tailnet up: tsnet.Up: backend: invalid key: unable to validate API key`，App 正常显示错误且进程保持存活。
 - 模拟器验证中发现并修复了两个真实 Android 兼容问题：

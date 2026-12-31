@@ -663,6 +663,8 @@ private fun LibraryScreen(
             item {
                 EmbeddedStatusCard(status = status, health = health, onRefresh = onRefresh)
             }
+            if (playerState.connectionError != null) item { ErrorCard(playerState.connectionError) }
+            if (playerState.error != null) item { ErrorCard(playerState.error) }
             if (error != null) item { ErrorCard(error) }
             if (loadingHome && home == null) {
                 item {
