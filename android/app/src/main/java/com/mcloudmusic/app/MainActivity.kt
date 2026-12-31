@@ -122,7 +122,8 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MCloudTheme {
-                MCloudRoot(settings, playerConnection, applicationContext)
+                val devLocalBff = BuildConfig.DEBUG && intent.getBooleanExtra("dev_local_bff", false)
+                MCloudRoot(settings, playerConnection, applicationContext, devLocalBff)
             }
         }
     }
@@ -157,13 +158,13 @@ private fun MCloudTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnection, context: Context) {
+private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnection, context: Context, devLocalBff: Boolean = false) {
     var targetInput by remember { mutableStateOf(settings.target) }
     var controlInput by remember { mutableStateOf(settings.controlUrl) }
     var hostnameInput by remember { mutableStateOf(settings.hostname) }
     var authKeyInput by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(settings.hasAuthKey()) }
-    var proxyBase by remember { mutableStateOf<String?>(null) }
+    var proxyBase by remember { mutableStateOf<String?>(if (devLocalBff) "http://127.0.0.1:4580" else null) }
     var tailnetStatus by remember { mutableStateOf(parseTailnetStatus(Tailnet.status())) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -306,6 +307,10 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
     }
 
     LaunchedEffect(Unit) {
+        if (devLocalBff) {
+            refreshLibrary("http://127.0.0.1:4580")
+            return@LaunchedEffect
+        }
         if (targetInput.isBlank()) targetInput = settings.target
         if (settings.hasAuthKey() && settings.target.isNotBlank()) {
             startTailnet(null)
@@ -313,13 +318,15 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
     }
 
     val statusText = when {
+        devLocalBff && health?.ok == true -> "开发直连 · 已连接"
+        devLocalBff -> "开发直连 · 等待 BFF"
         busy -> "正在加入 tailnet"
         proxyBase != null && health?.ok == true -> "已内嵌 Tailscale"
         proxyBase != null -> "内嵌节点已启动"
         tailnetStatus.state == "error" -> "启动失败"
         else -> "未启动"
     }
-    val statusOk = proxyBase != null && health?.ok == true
+    val statusOk = (proxyBase != null || devLocalBff) && health?.ok == true
 
     when {
         showSettings -> SettingsScreen(
@@ -390,6 +397,7 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
                 onTogglePlay = { playerConnection.toggle() },
                 onRefresh = { refreshLibrary(base) },
                 onSettings = { showSettings = true },
+                devLocalBff = devLocalBff,
             )
         }
     }
@@ -644,6 +652,7 @@ private fun LibraryScreen(
     onTogglePlay: () -> Unit,
     onRefresh: () -> Unit,
     onSettings: () -> Unit,
+    devLocalBff: Boolean,
 ) {
     Scaffold(
         containerColor = Ink,
@@ -661,7 +670,7 @@ private fun LibraryScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item {
-                EmbeddedStatusCard(status = status, health = health, onRefresh = onRefresh)
+                EmbeddedStatusCard(status = status, health = health, onRefresh = onRefresh, devLocalBff = devLocalBff)
             }
             if (playerState.connectionError != null) item { ErrorCard(playerState.connectionError) }
             if (playerState.error != null) item { ErrorCard(playerState.error) }
@@ -749,7 +758,7 @@ private fun LibraryScreen(
 }
 
 @Composable
-private fun EmbeddedStatusCard(status: TailnetStatus, health: HealthData?, onRefresh: () -> Unit) {
+private fun EmbeddedStatusCard(status: TailnetStatus, health: HealthData?, onRefresh: () -> Unit, devLocalBff: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = InkSurface,
@@ -760,21 +769,26 @@ private fun EmbeddedStatusCard(status: TailnetStatus, health: HealthData?, onRef
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Good, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("内嵌 Tailscale 节点", color = Warm, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("用户态 tsnet · 无需系统 VPN App", color = Muted, fontSize = 11.sp)
+                    Text(if (devLocalBff) "开发者直连模式" else "内嵌 Tailscale 节点", color = Warm, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (devLocalBff) "跳过 tsnet · 经 adb reverse 访问 Mac BFF" else "用户态 tsnet · 无需系统 VPN App", color = Muted, fontSize = 11.sp)
                 }
                 IconButton(onClick = onRefresh) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "刷新曲库", tint = Muted)
                 }
             }
-            StatusLine("节点地址", if (status.nodeIP.isBlank()) "等待分配" else status.nodeIP)
-            StatusLine("目标 Mac mini", status.target.ifBlank { "—" })
-            StatusLine("本机代理", status.proxyAddress.ifBlank { "—" })
+            if (devLocalBff) {
+                StatusLine("运行模式", "Debug · ADB reverse")
+                StatusLine("本机 BFF", "127.0.0.1:4580")
+            } else {
+                StatusLine("节点地址", if (status.nodeIP.isBlank()) "等待分配" else status.nodeIP)
+                StatusLine("目标 Mac mini", status.target.ifBlank { "—" })
+                StatusLine("本机代理", status.proxyAddress.ifBlank { "—" })
+            }
             StatusLine(
                 "Navidrome",
                 if (health?.navidromeOk == true) "在线 · Subsonic ${health.navidromeVersion ?: ""}" else "等待 mcloudmusic 响应",
             )
-            StatusLine("当前连接", "${status.activeConnections} 条")
+            if (!devLocalBff) StatusLine("当前连接", "${status.activeConnections} 条")
             if (status.lastDialError.isNotBlank()) {
                 StatusLine("最近拨号错误", status.lastDialError.take(80))
             }

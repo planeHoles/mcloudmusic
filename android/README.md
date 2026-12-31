@@ -110,6 +110,18 @@ adb install -r ../artifacts/android/mcloudmusic-debug.apk
 
 设置页可替换 Auth Key、重启节点、停止节点或清除全部本地密钥/状态。
 
+## 本地快速回归（无需手机、无需 Auth Key）
+
+Debug 构建支持 `dev_local_bff` 启动参数：跳过 tsnet，直接访问经 `adb reverse` 映射到 Mac mini 的 BFF，用于快速验证真实曲库、真实音频播放和 UI。
+
+```bash
+adb reverse tcp:4580 tcp:4580
+adb install -r ../artifacts/android/mcloudmusic-debug-0.2.4.apk
+adb shell am start -n com.mcloudmusic.app/.MainActivity --ez dev_local_bff true
+```
+
+模拟器实测：真实曲库 1836 首 / 1433 张专辑 / 713 位艺术家加载成功；点「播放整张」后 MediaSession 为 `PLAYING`，position 约 3 秒、buffered 约 53 秒，无 ExoPlayer 错误。另用临时 Go live test 验证了反向代理对真实 BFF `/api/health`、`/api/home` 与 `/api/stream`（Range 64 KB FLAC）透传通过。因此 App 的 Media3 播放与 Go HTTP 代理本身均正常，剩余真机问题优先看 v0.2.3 错误卡片或手机端 tsnet/网络状态。
+
 ## Auth Key 的更优雅方案
 
 当前版本使用 Auth Key 是为了让 `tsnet` 首次注册节点。它的限制需要区分清楚：
@@ -137,6 +149,7 @@ adb install -r ../artifacts/android/mcloudmusic-debug.apk
 - **真机复验修复（v0.2.2）**：v0.2.1 在真机上已能到达 Mac mini，但返回 `HTTP 404: 404 page not found`。原因是原回环代理原样转发了 `Host: 127.0.0.1:<本地端口>`，而 Tailscale Serve 按 Mac mini 的 MagicDNS 主机名路由。v0.2.2 将回环代理改为 HTTP 反向代理（`httputil.ReverseProxy`），转发时把 `Host` 重写为目标的 `<mac-mini>.<tailnet>.ts.net:4580`；保留 Range/流式响应，并继续使用 tsnet.Dial 的 3 次重试。Go 代理单测覆盖 Host 重写与转发，v0.2.2 模拟器安装启动通过，待真机复验。
 - **播放诊断（v0.2.3）**：真机已能刷出曲库，但点播无反应。v0.2.3 增加 MediaController 连接失败与 ExoPlayer `onPlayerError` 的可见错误卡片（含错误码和消息），便于定位是服务绑定、音频流、解码还是输出问题；待真机截图确认根因。
 - **Android 模拟器播放仪器测试通过**：`./gradlew :app:connectedDebugAndroidTest` 在 Android 16 arm64 模拟器上运行 `PlaybackServiceTest` 通过。测试启动真实 `PlaybackService`、通过 `MediaController` 绑定、由 ExoPlayer 播放本机 `127.0.0.1` HTTP 服务器提供的带 Range 的 WAV 音频，断言 `isPlaying=true` 且播放位置前进。证明 Android Media3 播放栈、服务绑定、明文回环 HTTP 与 Range 播放可用；但**带真实有效 Auth Key 的 tsnet + Mac mini 真实 FLAC 端到端播放尚未在模拟器验证**（需要有效 Auth Key）。
+- **模拟器真实 BFF/FLAC 播放通过（debug 直连）**：通过 `adb reverse` + `dev_local_bff` 加载真实曲库并播放真实 FLAC，MediaSession 状态 `PLAYING`、进度前进、缓冲正常、无 ExoPlayer 错误；Go 代理对真实 BFF 的 health/home/stream Range 透传也通过。该模式跳过 tsnet，用于把 App/Media3/HTTP 问题与 tsnet 问题分开定位。
 - **Keystore 加密实测**：输入测试用 Auth Key 与目标地址后，`shared_prefs/mcloud_secrets.xml` 中只有 IV+密文，搜索不到明文；重启 App 后可用同一 Keystore 密钥解密并自动重试。
 - **内嵌 tsnet 实测启动**：模拟器日志出现 `tsnet running state path .../files/tailnet/tailscaled.state`、`tsnet starting with hostname "mcloudmusic-android"`；使用故意无效的测试 key 时，控制面返回 `tailnet up: tsnet.Up: backend: invalid key: unable to validate API key`，App 正常显示错误且进程保持存活。
 - 模拟器验证中发现并修复了两个真实 Android 兼容问题：

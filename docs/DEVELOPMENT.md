@@ -267,6 +267,7 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.2.2，versionCode 3，minSdk 
 - **v0.2.2 真机复验修复**：v0.2.1 在真机上已经到达 Mac mini，但返回 `HTTP 404: 404 page not found`。原因是原始 TCP 回环代理转发了 `Host: 127.0.0.1:<本地端口>`，Tailscale Serve 按 MagicDNS 主机名路由，因而返回 Go 默认 404。v0.2.2 将回环代理改为 `httputil.ReverseProxy`，在 `Director` 中把 `Host` 重写为目标地址（`<mac-mini>.<tailnet>.ts.net:4580`），保留流式响应与 Range 透传；Go 单测新增 Host 重写与转发断言。v0.2.2 模拟器安装启动通过，待真机复验。
 - **v0.2.3 播放诊断**：曲库已能加载但点播无反应，新增 MediaController 连接失败与 ExoPlayer 播放错误的可见错误卡片（错误码 + 消息），待真机截图定位根因。
 - **模拟器播放仪器测试**：`./gradlew :app:connectedDebugAndroidTest` 在 Android 16 arm64 模拟器上 1/1 通过。测试使用真实 `PlaybackService`、`MediaController`、ExoPlayer 播放本机 HTTP WAV（含 Range），断言 `isPlaying=true` 且位置前进；Go 单测同时覆盖反向代理 Range 透传。结论：Media3 播放栈本身正常；仍需用有效 Auth Key 在模拟器/真机验证 tsnet + Mac mini 真实 FLAC 的完整链路。
+- **模拟器真实 BFF/FLAC 直连验证（v0.2.4 debug harness）**：`adb reverse tcp:4580 tcp:4580` + `am start ... --ez dev_local_bff true`，真实曲库加载成功；点「播放整张」后 `dumpsys media_session` 为 `PLAYING`，position≈3s、buffered≈53s，logcat 无 ExoPlayer/HTTP 错误。临时 Go live test 对真实 BFF 的 `/api/health`、`/api/home`、`/api/stream`（Range 64KB FLAC）透传通过。该验证不依赖手机与 Auth Key，可作为后续快速回归基线；tsnet 最终一跳仍需真机/有效 key 验证。
 
 ### 8.4 仍待验证/实现
 
