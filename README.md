@@ -98,6 +98,7 @@ mcloudmusic BFF（Node，127.0.0.1:4580）
 - [调研报告：pstack、Tempo、Tailscale 集成与架构取舍](docs/RESEARCH.md)
 - [设计方案：暮色唱片室视觉系统、信息架构与交互](docs/DESIGN.md)
 - [开发环境、部署、API 与验证记录](docs/DEVELOPMENT.md)
+- [会话交接文档（供 DSH Go 蜂群/手机端 Agent 接手）](docs/SESSION_HANDOFF.md)
 
 ## 目录
 
