@@ -212,7 +212,7 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
                 error = buildString {
                     append("内嵌 Tailscale 已启动，但 Mac mini 的 mcloudmusic 尚未响应。")
                     if (!detail.isNullOrBlank()) append(" 详情：").append(detail.take(220)).append("。")
-                    append(" 可尝试把目标改为 Mac mini 的 Tailscale IP（100.x.x.x:4580）后重启节点，并确认 tailnet ACL 允许访问 4580。")
+                    append(" 请确认目标是 Mac mini 的 MagicDNS 地址（.ts.net:4580），并确认 tailnet ACL 允许访问 4580。")
                 }
             }
             loadingHome = false
@@ -521,7 +521,7 @@ private fun AuthFields(
         modifier = Modifier.fillMaxWidth(),
         label = { Text("Mac mini mcloudmusic 地址") },
         placeholder = { Text("mac-mini.<tailnet>.ts.net:4580") },
-        supportingText = { Text("host:port；MagicDNS 不可用时改用 Mac mini 的 100.x.x.x:4580") },
+        supportingText = { Text("host:port；通过 Tailscale Serve 时请使用 Mac mini 的 MagicDNS 域名:4580") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         shape = RoundedCornerShape(16.dp),

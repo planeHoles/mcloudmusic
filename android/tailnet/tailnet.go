@@ -11,8 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -45,9 +45,8 @@ var (
 	hostname      = defaultHostname
 	activeConns   atomic.Int64
 
-	cancelProxy   context.CancelFunc
-	tsServer      *tsnet.Server
-	proxyListener net.Listener
+	tsServer    *tsnet.Server
+	proxyServer *http.Server
 )
 
 // Start launches an embedded tailnet node and a loopback-only TCP proxy.
@@ -141,7 +140,7 @@ func Start(stateDir, authKey, hostnameArg, controlURL, target string) (string, e
 	}
 
 	ip4, _ := server.TailscaleIPs()
-	proxyCtx, cancel := context.WithCancel(context.Background())
+	proxySrv := &http.Server{Handler: newProxyHandler(cleanTarget, server.Dial)}
 	mu.Lock()
 	state = "running"
 	lastError = ""
@@ -151,12 +150,13 @@ func Start(stateDir, authKey, hostnameArg, controlURL, target string) (string, e
 	if status != nil {
 		authURL = status.AuthURL
 	}
-	cancelProxy = cancel
 	tsServer = server
-	proxyListener = ln
+	proxyServer = proxySrv
 	mu.Unlock()
 
-	go acceptLoop(proxyCtx, server, ln, cleanTarget)
+	go func() {
+		_ = proxySrv.Serve(ln)
+	}()
 	return ln.Addr().String(), nil
 }
 
@@ -171,19 +171,14 @@ func Stop() error {
 
 func stopLocked() {
 	mu.Lock()
-	cancel := cancelProxy
-	cancelProxy = nil
 	server := tsServer
 	tsServer = nil
-	listener := proxyListener
-	proxyListener = nil
+	proxySrv := proxyServer
+	proxyServer = nil
 	proxyAddress = ""
 	mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
-	if listener != nil {
-		_ = listener.Close()
+	if proxySrv != nil {
+		_ = proxySrv.Close()
 	}
 	if server != nil {
 		_ = server.Close()
@@ -279,81 +274,6 @@ func prepareDirs(stateDir string) error {
 	_ = os.Setenv("XDG_CACHE_HOME", dirs[2])
 	_ = os.Setenv("XDG_DATA_HOME", dirs[3])
 	return nil
-}
-
-func acceptLoop(ctx context.Context, server *tsnet.Server, ln net.Listener, target string) {
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			continue
-		}
-		go serveConn(ctx, server.Dial, conn, target)
-	}
-}
-
-type dialFunc func(ctx context.Context, network, address string) (net.Conn, error)
-
-func serveConn(ctx context.Context, dial dialFunc, local net.Conn, target string) {
-	activeConns.Add(1)
-	defer activeConns.Add(-1)
-	defer local.Close()
-
-	var remote net.Conn
-	var err error
-	for attempt := 1; attempt <= 3; attempt++ {
-		dialCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-		remote, err = dial(dialCtx, "tcp", target)
-		cancel()
-		if err == nil {
-			break
-		}
-		setDialError(err.Error())
-		if ctx.Err() != nil || attempt == 3 {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			writeBadGateway(local, ctx.Err())
-			return
-		case <-time.After(time.Duration(attempt) * 700 * time.Millisecond):
-		}
-	}
-	if err != nil {
-		writeBadGateway(local, err)
-		return
-	}
-	setDialError("")
-	defer remote.Close()
-
-	done := make(chan struct{}, 2)
-	go func() {
-		_, _ = io.Copy(remote, local)
-		done <- struct{}{}
-	}()
-	go func() {
-		_, _ = io.Copy(local, remote)
-		done <- struct{}{}
-	}()
-	<-done
-	_ = local.Close()
-	_ = remote.Close()
-	<-done
-}
-
-func writeBadGateway(conn net.Conn, cause error) {
-	message := "mcloudmusic: embedded tailnet could not reach target"
-	if cause != nil {
-		message += ": " + cause.Error()
-	}
-	body := []byte(message + "\n")
-	response := fmt.Sprintf(
-		"HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n",
-		len(body),
-	)
-	_, _ = conn.Write(append([]byte(response), body...))
 }
 
 func setDialError(message string) {

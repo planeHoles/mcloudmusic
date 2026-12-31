@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.2.1，versionCode 2，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
+APK 审计：`com.mcloudmusic.app`，versionName 0.2.2，versionCode 3，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
 
 ### 8.3 模拟器实测
 
@@ -264,6 +264,7 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.2.1，versionCode 2，minSdk 
   1. Go `net.Interfaces()` 在 Android 被 SELinux 拒绝 → `tailnet/android.go` 引入 `tailscale.com/feature/androidbin`（合成接口回退 + Android DNS/CA）。
   2. Tailscale `logpolicy` 在 Android 找不到可写日志目录导致 panic → `prepareDirs()` 创建并设置 `TS_LOGS_DIR`、`TMPDIR`、`XDG_CACHE_HOME`、`XDG_DATA_HOME` 到 App 私有目录。
 - **v0.2.1 真机反馈修复**：真机上内嵌节点成功上线（获得 `100.x` 地址），但 Mac mini 端 `mcloudmusic` 完全没收到请求。排查确认 Android Network Security Config 对 IP 字面量 `127.0.0.1` 的明文放行不可靠，App 到本机回环代理的 HTTP 被系统拦截。已改为 `base-config cleartextTrafficPermitted=true`（代码仍只访问 `127.0.0.1` 代理），并增加 Go 代理拨号 3 次重试、Kotlin 健康检查 3 次重试、`lastDialError` 状态透传和更明确的错误提示。v0.2.1 已在模拟器重新安装启动通过，真实有效 Auth Key 的端到端复验待真机确认。
+- **v0.2.2 真机复验修复**：v0.2.1 在真机上已经到达 Mac mini，但返回 `HTTP 404: 404 page not found`。原因是原始 TCP 回环代理转发了 `Host: 127.0.0.1:<本地端口>`，Tailscale Serve 按 MagicDNS 主机名路由，因而返回 Go 默认 404。v0.2.2 将回环代理改为 `httputil.ReverseProxy`，在 `Director` 中把 `Host` 重写为目标地址（`<mac-mini>.<tailnet>.ts.net:4580`），保留流式响应与 Range 透传；Go 单测新增 Host 重写与转发断言。v0.2.2 模拟器安装启动通过，待真机复验。
 
 ### 8.4 仍待验证/实现
 

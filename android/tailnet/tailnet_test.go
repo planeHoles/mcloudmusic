@@ -2,11 +2,13 @@ package tailnet
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestNormalizeTarget(t *testing.T) {
@@ -32,57 +34,33 @@ func TestNormalizeTarget(t *testing.T) {
 	}
 }
 
-func TestBadGatewayResponse(t *testing.T) {
-	server, client := net.Pipe()
-	defer server.Close()
-	defer client.Close()
-	go writeBadGateway(server, nil)
-	_ = client.SetReadDeadline(time.Now().Add(time.Second))
-	buf := make([]byte, 256)
-	n, err := client.Read(buf)
+func TestProxyRewritesHostAndForwards(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, "host=%s path=%s", r.Host, r.URL.Path)
+	}))
+	defer backend.Close()
+	target := strings.TrimPrefix(backend.URL, "http://")
+
+	handler := newProxyHandler(target, func(ctx context.Context, network, address string) (net.Conn, error) {
+		if network != "tcp" || address != target {
+			return nil, fmt.Errorf("unexpected dial %s %s", network, address)
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, target)
+	})
+	front := httptest.NewServer(handler)
+	defer front.Close()
+
+	resp, err := http.Get(front.URL + "/api/health")
 	if err != nil {
-		t.Fatalf("read bad gateway: %v", err)
+		t.Fatalf("proxy request: %v", err)
 	}
-	if !strings.HasPrefix(string(buf[:n]), "HTTP/1.1 502 Bad Gateway") {
-		t.Fatalf("unexpected response: %q", string(buf[:n]))
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read proxy response: %v", err)
 	}
-}
-
-func TestServeConnForwardsThroughDialer(t *testing.T) {
-	localApp, localProxy := net.Pipe()
-	remoteProxy, remoteEcho := net.Pipe()
-	defer localApp.Close()
-	defer remoteEcho.Close()
-
-	go func() {
-		buf := make([]byte, 64)
-		for {
-			n, err := remoteEcho.Read(buf)
-			if err != nil {
-				return
-			}
-			if _, err := remoteEcho.Write(buf[:n]); err != nil {
-				return
-			}
-		}
-	}()
-
-	go serveConn(context.Background(), func(ctx context.Context, network, address string) (net.Conn, error) {
-		if network != "tcp" || address != "mac-mini.example:4580" {
-			t.Errorf("unexpected dial target %s %s", network, address)
-		}
-		return remoteProxy, nil
-	}, localProxy, "mac-mini.example:4580")
-
-	_ = localApp.SetDeadline(time.Now().Add(2 * time.Second))
-	if _, err := localApp.Write([]byte("ping-through-tailnet")); err != nil {
-		t.Fatalf("write local: %v", err)
-	}
-	reply := make([]byte, len("ping-through-tailnet"))
-	if _, err := io.ReadFull(localApp, reply); err != nil {
-		t.Fatalf("read echo: %v", err)
-	}
-	if string(reply) != "ping-through-tailnet" {
-		t.Fatalf("unexpected echo %q", string(reply))
+	want := "host=" + target + " path=/api/health"
+	if string(body) != want {
+		t.Fatalf("proxy body = %q, want %q", string(body), want)
 	}
 }

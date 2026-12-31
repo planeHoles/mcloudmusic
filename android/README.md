@@ -120,6 +120,7 @@ adb install -r ../artifacts/android/mcloudmusic-debug.apk
 - Debug APK 构建成功；`aapt2`/`apksigner` 审计：包名 `com.mcloudmusic.app`、minSdk 26、targetSdk 35、v2 调试签名、arm64-v8a 原生库、无任何 VPN 权限。
 - **Android 16 arm64 模拟器实测启动成功**，界面正常渲染；通知权限流程正常，无崩溃。
 - **真机反馈修复（v0.2.1）**：内嵌节点已上线但 mcloudmusic 无响应。根因是 Android Network Security Config 对 IP 字面量 `127.0.0.1` 的明文放行不可靠，导致 App 到本机回环代理的 HTTP 请求被系统拦截。已改为允许回环代理明文，并增加代理拨号 3 次重试、健康检查重试、`lastDialError` 透传与更明确的错误提示。v0.2.1 模拟器重新安装启动通过，真实 tailnet 请求待真机复验。
+- **真机复验修复（v0.2.2）**：v0.2.1 在真机上已能到达 Mac mini，但返回 `HTTP 404: 404 page not found`。原因是原回环代理原样转发了 `Host: 127.0.0.1:<本地端口>`，而 Tailscale Serve 按 Mac mini 的 MagicDNS 主机名路由。v0.2.2 将回环代理改为 HTTP 反向代理（`httputil.ReverseProxy`），转发时把 `Host` 重写为目标的 `<mac-mini>.<tailnet>.ts.net:4580`；保留 Range/流式响应，并继续使用 tsnet.Dial 的 3 次重试。Go 代理单测覆盖 Host 重写与转发，v0.2.2 模拟器安装启动通过，待真机复验。
 - **Keystore 加密实测**：输入测试用 Auth Key 与目标地址后，`shared_prefs/mcloud_secrets.xml` 中只有 IV+密文，搜索不到明文；重启 App 后可用同一 Keystore 密钥解密并自动重试。
 - **内嵌 tsnet 实测启动**：模拟器日志出现 `tsnet running state path .../files/tailnet/tailscaled.state`、`tsnet starting with hostname "mcloudmusic-android"`；使用故意无效的测试 key 时，控制面返回 `tailnet up: tsnet.Up: backend: invalid key: unable to validate API key`，App 正常显示错误且进程保持存活。
 - 模拟器验证中发现并修复了两个真实 Android 兼容问题：
