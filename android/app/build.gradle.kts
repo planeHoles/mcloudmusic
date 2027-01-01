@@ -12,14 +12,20 @@ android {
         applicationId = "com.mcloudmusic.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.10.4"
+        versionCode = 21
+        versionName = "0.11.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 

@@ -54,7 +54,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,7 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 
-internal val LyricsFontFamily = FontFamily(Font(R.font.lxgw_wenkai_medium))
+/** Lyrics and video subtitles use the Android system font (no bundled font). */
+internal val LyricsFontFamily = FontFamily.Default
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)

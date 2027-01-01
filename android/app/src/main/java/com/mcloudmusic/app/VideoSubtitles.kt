@@ -11,7 +11,7 @@ data class SubtitleCue(val startMs: Long, val endMs: Long, val text: String)
 /**
  * Lightweight SRT / WebVTT / ASS-SSA parser used for the video player's
  * on-screen subtitle overlay. Keeping the subtitle rendering in Compose lets
- * us use the same LXGW WenKai lyric typeface and a consistent glass-friendly
+ * us use the same system lyric typeface and a consistent glass-friendly
  * caption style in both portrait and landscape.
  */
 object VideoSubtitleParser {

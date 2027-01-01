@@ -2,7 +2,7 @@
 
 这是 mcloudmusic 的原生 Android 客户端（Kotlin + Jetpack Compose + Media3）。**v0.8.0 起只保留夸克网盘直连这一条路径**：扫码/短信/Cookie 登录、选择网盘文件夹、建立本地索引、直链播放，专辑目录自带的 `cover.jpg` 与同名 `.lrc` 直接作为封面和同步歌词。
 
-v0.9.0 新增底部「音乐 / 视频」双页签：视频独立选择夸克文件夹、扫描并播放，支持同目录／本地字幕、0.5×–2× 倍速、横竖屏切换。歌词改用内置 LXGW WenKai Lite；正在播放不再强制黑色，白色主题下同样使用浅色玻璃界面。
+v0.9.0 新增底部「音乐 / 视频」双页签：视频独立选择夸克文件夹、扫描并播放，支持同目录／本地字幕、0.5×–2× 倍速、横竖屏切换。v0.9.0 曾使用内置 LXGW WenKai Lite，v0.11.0 起移除内置字体，歌词与字幕统一使用 Android 系统默认字体；正在播放不再强制黑色，白色主题下同样使用浅色玻璃界面。
 
 v0.9.1 修复视频卡顿：夸克 CDN 会限速不带终点的开放式 Range 请求（约 0.1 MB/s）。`QuarkPlayback` 现通过 `QuarkRangePlanner` 把每次读取切成 20 MiB 的定长 Range 分片并顺序拼接，视频页的 ExoPlayer 同步放大缓冲（30–120 秒、目标 128 MB）。
 
@@ -15,6 +15,8 @@ v0.10.2 修复播放返回层级：`MusicNavigationState` / `VideoNavigationStat
 v0.10.3 换用自研「圆角律动 · 暮色」自适应图标（炭黑暖底 + 琥珀声柱），并提供视频按住 2× 快进、松开恢复原倍速的手势。
 
 v0.10.4 应用更名为 **QuarkMedia**：桌面名称、应用内品牌字标、登录提示与二维码保存目录均已更新；包名与原有存储名称不变，可覆盖升级。
+
+v0.11.0 精简安装包：R8 minify + shrinkResources + 已签名的 Release 构建；移除内置霞鹜文楷（改用 Android 系统默认字体），APK 约 3.2 MB，冷启动中位数 259 ms（较 debug 657 ms 约 2.5 倍）。
 
 原先的 Tailscale / 内嵌 tsnet / 私有 Navidrome 曲库路径已经删除：`android/tailnet` Go 模块、`libtailnet.aar`、Auth Key 设置、私有曲库界面与 Android 端 BFF 客户端均已移除。APK 不再包含 `libgojni.so`，体积从约 66 MB 降到约 22.7 MB，不再需要 Mac mini、Tailscale 或系统 VPN。根目录的 PWA/BFF 属于独立的 Web 版本，Android 端不再依赖它。
 
@@ -228,3 +230,21 @@ cd android
 - 模拟器验证：`adb install -r` 覆盖安装成功（versionName 0.10.4 / versionCode 20），应用抽屉中的旧 `mcloudmusic` 名称已变为 `QuarkMedia`，新暮色图标显示正常；`aapt2 dump badging` 输出 `application-label:'QuarkMedia'`。截图：`v0104-launcher-quarkmedia.png`。
 - Android JVM 单测 30/30 通过。
 - APK：`QuarkMedia-debug-0.10.4.apk`（包名 `com.mcloudmusic.app`），32,191,038 字节，SHA-256 `d148432771aecbab647fbe775f63c70603c5ee53ab9546670ce8de7b8e673244`。
+
+
+## v0.11.0 体积精简与性能验证
+
+- 体积：旧 debug APK 32,191,038 字节（~32.2 MB）；新 Release APK **3,324,685 字节（约 3.2 MB，降低约 90%）**，已低于 10 MB 目标。
+- 优化项：
+  1. `buildTypes.release` 开启 `isMinifyEnabled = true`、`isShrinkResources = true`，使用 `proguard-android-optimize.txt` + 应用 `proguard-rules.pro`，并用 debug keystore 签名以便直接覆盖升级。R8 后 DEX 从 21.22 MB（压缩）降至 2.03 MB；resources.arsc 从 0.86 MB 降至 0.49 MB；res 从 8.39 MB 降至 0.45 MB。
+  2. 按用户要求彻底移除内置字体（原 `res/font/lxgw_wenkai_medium.ttf` 13.8 MB 原始 / 8.08 MB APK 压缩），`LyricsFontFamily = FontFamily.Default`，歌词与字幕使用 Android 系统默认字体；同步删除 `licenses/LXGW-WENKAI-LITE-OFL.txt` 并更新 `THIRD_PARTY_NOTICES.md`。完整原字体仅保留在本机 `artifacts/fonts/lxgw_wenkai_medium_full.ttf` 作为设计存档，不进入 APK 或 Git。
+- 性能基准（Android 16 模拟器，同一 AVD、同一数据，`adb shell am start -W -n com.mcloudmusic.app/.MainActivity`，force-stop 后冷启动）：
+  - debug v0.10.4：687 / 657 / 650 ms，合计中位数 **657 ms**。
+  - release v0.11.0：259 / 206 / 357 ms，合计中位数 **259 ms**，约 **2.5 倍**冷启动提升。
+  - 说明：这是模拟器冷启动的实测数据，不等于所有设备、所有场景都能严格 2×；UI 滑动与解码性能会受设备影响，未做假数据承诺。
+- 功能回归（Release，debug 签名覆盖安装，原登录/文件夹/A-Lin 索引/视频缓存保留）：
+  - 应用启动后音乐文件夹列表显示 `A-Lin · 5 首歌曲 · 5 张专辑`；进入文件夹并播放《千寻》成功，MediaSession 为 `PLAYING`（position≈10.7s、buffered≈63s），系统默认字体「正在播放」歌词页正常（`v0110-release-nowplaying.png`）。
+  - 视频页签进入 reddit 播放，按住视频画面显示 `2× 快进中 / 松开恢复 1×`，松开后恢复 `1×`；无 `FATAL EXCEPTION`、`ClassNotFoundException`、`NoSuchMethodError`、`PlaybackException`（`v0110-release-hold-2x.png`）。
+  - 验证后已 force-stop 应用，当前无播放进程/会话，避免模拟器在电脑上继续出声。
+- Android JVM 单测 30/30 通过（`./gradlew :app:testDebugUnitTest` 仍是 debug 测试任务；Release 通过 `:app:assembleRelease` 构建）。
+- 产物：`artifacts/android/QuarkMedia-release-0.11.0.apk`，包名仍 `com.mcloudmusic.app`，应用名 `QuarkMedia`，versionName 0.11.0 / versionCode 21，3,324,685 字节，SHA-256 `a44eeec0723897f2371c950fdf32425b5dbf9ef8311f6e09720e7fe9351bcd2a`。

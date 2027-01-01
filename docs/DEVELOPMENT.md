@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.10.4，versionCode 20，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 32.2 MB（32,191,038 字节）。
+APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.11.0，versionCode 21，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，使用 debug keystore 签名以便覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **3.2 MB（3,324,685 字节）**，无内置字体资源。
 
 ### 8.3 模拟器实测
 
@@ -352,6 +352,14 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.10
   - 保持包名 `com.mcloudmusic.app`、偏好名 `mcloud_settings`/`mcloud_secrets`、密钥别名 `mcloudmusic.secret.v1` 与仓库名不变，确保覆盖升级保留登录和用户数据。
   - 模拟器验证：`adb install -r` 升级成功（versionName 0.10.4 / versionCode 20）；应用抽屉中名称显示为 `QuarkMedia`，新暮色图标正常（`v0104-launcher-quarkmedia.png`）；`aapt2 dump badging` 确认 `application-label:'QuarkMedia'`；应用保持未运行、无播放会话。单测 30/30。
   - APK `QuarkMedia-debug-0.10.4.apk`（包名仍为 `com.mcloudmusic.app`）：32,191,038 字节，SHA-256 `d148432771aecbab647fbe775f63c70603c5ee53ab9546670ce8de7b8e673244`。
+- **v0.11.0 体积精简与性能验证**：
+  - 用户要求把 APK 精简到 10 MB 内、功能不受影响、性能尽量翻倍；随后决定移除大体积内置字体，直接使用系统字体。原 APK 32.2 MB 中：debug DEX 21.22 MB（压缩）、`lxgw_wenkai_medium.ttf` 8.08 MB（13.8 MB 原始）、resources.arsc 0.86 MB、res 其余约 0.3 MB。
+  - 构建：`release` 开启 R8（`isMinifyEnabled = true`、`proguard-android-optimize.txt` + `proguard-rules.pro`）与 `isShrinkResources = true`，用 debug keystore 签名；保留包名/存储名以覆盖升级。最终 **3,324,685 字节（~3.2 MB）**：DEX 2.03 MB、resources.arsc 0.49 MB、res 0.45 MB、native libs 合计 ~0.04 MB，无字体资源；`aapt2` 显示 `application-label:'QuarkMedia'`、versionName 0.11.0 / versionCode 21。
+  - 字体：`LyricsFontFamily = FontFamily.Default`（系统字体）；删除 `res/font/lxgw_wenkai_medium.ttf` 与 `licenses/LXGW-WENKAI-LITE-OFL.txt`，更新 `THIRD_PARTY_NOTICES.md`（无内置字体）；完整原字体备份仅存本机 `artifacts/fonts/`。曾尝试用 hb-subset 生成 9,635 字常用简繁子集（4.6 MB 原始），但最终按用户决定直接删掉内置字体，APK 不再包含任何字体文件。
+  - 性能：同一模拟器 `am start -W` 冷启动，debug v0.10.4 三次 687/657/650 ms（中位数 657 ms）；release v0.11.0 三次 259/206/357 ms（中位数 **259 ms**），约 **2.5 倍**；仅代表该模拟器冷启动指标，不保证所有设备/场景严格 2×。
+  - 功能回归（Release 覆盖安装，原数据保留）：音乐文件夹 `A-Lin` 正常、真实夸克《千寻》播放成功（MediaSession PLAYING，position≈10.7s、buffered≈63s）、系统字体 NowPlaying 正常；reddit 视频播放正常，按住画面显示「2× 快进中 / 松开恢复 1×」、松开恢复 1×；无 FATAL / ClassNotFoundException / NoSuchMethodError / PlaybackException；单测 30/30。验证后已 force-stop 应用。截图：`v0110-release-nowplaying.png`、`v0110-release-hold-2x.png`。
+  - APK：`artifacts/android/QuarkMedia-release-0.11.0.apk`，SHA-256 `a44eeec0723897f2371c950fdf32425b5dbf9ef8311f6e09720e7fe9351bcd2a`。
+
 
 
 **验证**
