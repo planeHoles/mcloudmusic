@@ -181,7 +181,7 @@ cd android
 - Debug：`android/app/build/outputs/apk/debug/app-debug.apk`
 - Release：`android/app/build/outputs/apk/release/app-release.apk`
 
-当前版本：`v0.13.0` / `versionCode 24`。Release 体积 **9,204,410 字节（约 9.20 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
+当前版本：`v0.13.1` / `versionCode 25`。Release 体积 **9,204,410 字节（约 9.20 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
 
 ## 为什么是 Cloud-native
 
@@ -235,7 +235,7 @@ RecognizerActivity（桌面长按「听歌识曲」快捷方式）
 - 听歌识曲测试：`SongRecognizerTest` 6/6（含与上游一致的指纹长度/hash 基准、头部格式、静音无峰值、重采样音高、响应解析）；仪器/模拟器流程验证了长按快捷方式菜单、权限弹窗、聆听、识别请求与「没有听清」结果
 - Android 仪器测试：`FfmpegSupportTest`（FFmpeg 加载 + DTS/DTS-HD/AC3/EAC3/TrueHD/AAC/FLAC/MP3 格式支持）、`PlaybackServiceTest`（MediaSession + ExoPlayer + 循环 HTTP WAV）通过
 - 模拟器冷启动（`am start -W`，同 AVD）：debug v0.10.4 中位数 657 ms → release v0.11.0 中位数 **259 ms**（约 2.5×，仅代表模拟器冷启动指标）
-- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.20 MB（9,204,410 字节，v0.13.0：FFmpeg 音频软解 + 听歌识曲）**
+- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.20 MB（9,204,410 字节，v0.13.1：FFmpeg 音频软解 + 听歌识曲 + ID3 封面/歌词修复）**
 
 ## 项目结构
 
