@@ -23,22 +23,36 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Persists only metadata (never a cookie or direct link) for instant startup. */
 object QuarkIndexStore {
-    private const val FILE_NAME = "quark-index.json"
+    private const val LEGACY_FILE_NAME = "quark-index.json"
+    private const val PREFIX = "quark-index-"
+
+    private fun fileFor(context: Context, rootFid: String): File =
+        File(context.filesDir, "$PREFIX${folderCacheKey(rootFid)}.json")
+
+    private fun read(file: File): QuarkIndex? {
+        if (!file.isFile || file.length() <= 0L) return null
+        return parseQuarkIndex(runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return null)
+    }
 
     fun load(context: Context, expectedRootFid: String): QuarkIndex? {
-        val file = File(context.filesDir, FILE_NAME)
-        if (!file.isFile || file.length() <= 0L) return null
-        val parsed = parseQuarkIndex(runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return null)
-            ?: return null
-        if (expectedRootFid.isNotBlank() && parsed.rootFid != expectedRootFid) return null
-        return parsed
+        val fid = expectedRootFid.trim()
+        if (fid.isEmpty()) return null
+        val own = read(fileFor(context, fid))
+        if (own != null && own.rootFid == fid) return own
+        // Migrate the pre-v0.10 single-root cache into the per-folder store.
+        val legacy = read(File(context.filesDir, LEGACY_FILE_NAME))
+        if (legacy != null && legacy.rootFid == fid) {
+            runCatching { save(context, legacy) }
+            return legacy
+        }
+        return null
     }
 
     fun save(context: Context, index: QuarkIndex) {
         val dir = context.filesDir
         dir.mkdirs()
-        val tmp = File(dir, "$FILE_NAME.tmp")
-        val target = File(dir, FILE_NAME)
+        val target = fileFor(context, index.rootFid)
+        val tmp = File(dir, "${target.name}.tmp")
         tmp.writeText(index.toJson(), Charsets.UTF_8)
         if (!tmp.renameTo(target)) {
             target.writeText(index.toJson(), Charsets.UTF_8)
@@ -46,9 +60,21 @@ object QuarkIndexStore {
         }
     }
 
+    fun clearForFid(context: Context, rootFid: String) {
+        val target = fileFor(context, rootFid)
+        target.delete()
+        File(context.filesDir, "${target.name}.tmp").delete()
+    }
+
     fun clear(context: Context) {
-        File(context.filesDir, FILE_NAME).delete()
-        File(context.filesDir, "$FILE_NAME.tmp").delete()
+        context.filesDir.listFiles()?.forEach { file ->
+            val name = file.name
+            if (name == LEGACY_FILE_NAME || name == "$LEGACY_FILE_NAME.tmp" ||
+                (name.startsWith(PREFIX) && (name.endsWith(".json") || name.endsWith(".json.tmp")))
+            ) {
+                file.delete()
+            }
+        }
     }
 }
 
@@ -258,22 +284,25 @@ object QuarkAssets {
     }
 }
 
-data class QuarkUiState(
-    val cookie: String = "",
-    val rootFid: String = "",
-    val rootName: String = "",
+data class QuarkFolderState(
+    val folder: LibraryFolder,
     val index: QuarkIndex? = null,
     val scanning: Boolean = false,
     val progress: QuarkScanProgress = QuarkScanProgress(),
     val error: String? = null,
+)
+
+data class QuarkUiState(
+    val cookie: String = "",
+    val folders: List<QuarkFolderState> = emptyList(),
 ) {
     val loggedIn: Boolean get() = cookie.isNotBlank()
 }
 
 /**
- * App-wide Quark library state. Living outside the Activity means a scan keeps
- * running while the user opens Now Playing or switches screens, and the cached
- * index is shown immediately on the next launch while a stale copy refreshes.
+ * App-wide Quark music library state. Each user-added folder has its own
+ * cached index and scan state; tabs stay usable while folders sync in the
+ * background. No folder is required before using the Video tab.
  */
 object QuarkLibraryController {
     private const val AUTO_REFRESH_MS = 6 * 60 * 60 * 1000L
@@ -282,7 +311,8 @@ object QuarkLibraryController {
     private val _state = MutableStateFlow(QuarkUiState())
     val state: StateFlow<QuarkUiState> = _state.asStateFlow()
     private var appContext: Context? = null
-    private var scanJob: Job? = null
+    private val scanJobs = ConcurrentHashMap<String, Job>()
+    private val scanMutex = Mutex()
 
     @Synchronized
     fun init(context: Context) {
@@ -297,9 +327,13 @@ object QuarkLibraryController {
     fun reload(context: Context) {
         appContext = context.applicationContext
         installCookieRotationHandler()
-        scanJob?.cancel()
-        scanJob = null
+        cancelAllScans()
         reloadInternal(autoScan = true)
+    }
+
+    private fun cancelAllScans() {
+        scanJobs.values.forEach { it.cancel() }
+        scanJobs.clear()
     }
 
     /**
@@ -323,18 +357,18 @@ object QuarkLibraryController {
         val context = appContext ?: return
         val settings = SettingsStore(context)
         val cookie = normalizeQuarkCookie(settings.quarkCookie)
-        val rootFid = settings.quarkRootFid.trim()
-        val rootName = settings.quarkRootName.trim()
-        val cached = if (rootFid.isNotBlank()) QuarkIndexStore.load(context, rootFid) else null
+        val folders = settings.musicFolders
+        cancelAllScans()
+        val states = folders.map { folder ->
+            val cached = if (cookie.isNotBlank()) QuarkIndexStore.load(context, folder.fid) else null
+            QuarkFolderState(folder = folder, index = cached)
+        }
         QuarkRuntime.cookie = cookie
-        _state.value = QuarkUiState(
-            cookie = cookie,
-            rootFid = rootFid,
-            rootName = rootName,
-            index = cached,
-        )
-        if (autoScan && cookie.isNotBlank() && rootFid.isNotBlank() && shouldAutoRefresh(cached)) {
-            startScan(force = true)
+        _state.value = QuarkUiState(cookie = cookie, folders = states)
+        if (autoScan && cookie.isNotBlank()) {
+            states.filter { shouldAutoRefresh(it.index) }.forEach { folderState ->
+                startScan(context, folderState.folder.fid, force = true)
+            }
         }
     }
 
@@ -344,7 +378,7 @@ object QuarkLibraryController {
         return System.currentTimeMillis() - cached.scannedAt > AUTO_REFRESH_MS
     }
 
-    /** Saves an already validated cookie. Keeps the existing folder if there is one. */
+    /** Saves an already validated cookie. Existing folders start refreshing. */
     fun saveCookie(raw: String) {
         val context = appContext ?: return
         val cookie = normalizeQuarkCookie(raw)
@@ -352,49 +386,79 @@ object QuarkLibraryController {
         val settings = SettingsStore(context)
         settings.quarkCookie = cookie
         QuarkRuntime.cookie = cookie
-        _state.update { it.copy(cookie = cookie, error = null) }
+        _state.update { it.copy(cookie = cookie) }
         QuarkVideoController.reload(context)
-        if (_state.value.rootFid.isNotBlank()) {
-            startScan(force = true)
+        _state.value.folders.forEach { folderState ->
+            startScan(context, folderState.folder.fid, force = true)
         }
     }
 
-    fun selectFolder(fid: String, name: String) {
+    /** Adds a folder to the list (duplicates are ignored and refreshed instead). */
+    fun addFolder(fid: String, name: String) {
         val context = appContext ?: return
-        val normalizedFid = fid.trim()
-        if (normalizedFid.isBlank()) return
+        val normalized = fid.trim()
+        if (normalized.isEmpty()) return
+        val displayName = name.trim().ifEmpty { "夸克网盘" }
         val settings = SettingsStore(context)
-        settings.quarkRootFid = normalizedFid
-        settings.quarkRootName = name.trim().ifEmpty { "夸克网盘" }
-        scanJob?.cancel()
-        scanJob = null
-        val cached = QuarkIndexStore.load(context, normalizedFid)
-        _state.update {
-            it.copy(
-                rootFid = normalizedFid,
-                rootName = name.trim().ifEmpty { "夸克网盘" },
-                index = cached,
-                scanning = false,
-                progress = QuarkScanProgress(),
-                error = null,
+        val existing = _state.value.folders.firstOrNull { it.folder.fid == normalized }
+        if (existing != null) {
+            if (existing.folder.name != displayName) {
+                settings.musicFolders = settings.musicFolders.map {
+                    if (it.fid == normalized) LibraryFolder(normalized, displayName) else it
+                }
+                updateFolder(normalized) { it.copy(folder = LibraryFolder(normalized, displayName)) }
+            }
+            startScan(context, normalized, force = true)
+            return
+        }
+        val stored = settings.musicFolders
+        if (stored.none { it.fid == normalized }) {
+            settings.musicFolders = stored + LibraryFolder(normalized, displayName)
+        }
+        val cached = QuarkIndexStore.load(context, normalized)
+        _state.update { current ->
+            if (current.folders.any { it.folder.fid == normalized }) current
+            else current.copy(
+                folders = current.folders + QuarkFolderState(
+                    folder = LibraryFolder(normalized, displayName),
+                    index = cached,
+                ),
             )
         }
-        startScan(force = true)
+        startScan(context, normalized, force = true)
     }
 
-    fun refresh() {
-        if (_state.value.cookie.isBlank() || _state.value.rootFid.isBlank()) return
-        startScan(force = true)
+    fun removeFolder(fid: String) {
+        val context = appContext ?: return
+        val normalized = fid.trim()
+        if (normalized.isEmpty()) return
+        scanJobs.remove(normalized)?.cancel()
+        val settings = SettingsStore(context)
+        settings.musicFolders = settings.musicFolders.filterNot { it.fid == normalized }
+        QuarkIndexStore.clearForFid(context, normalized)
+        _state.update { current ->
+            current.copy(folders = current.folders.filterNot { it.folder.fid == normalized })
+        }
+    }
+
+    /** Refresh one folder, or all folders when [fid] is null. */
+    fun refresh(fid: String? = null) {
+        val context = appContext ?: return
+        val snapshot = _state.value
+        if (snapshot.cookie.isBlank()) return
+        if (fid != null) {
+            if (snapshot.folders.any { it.folder.fid == fid }) startScan(context, fid, force = true)
+        } else {
+            snapshot.folders.forEach { startScan(context, it.folder.fid, force = true) }
+        }
     }
 
     fun logout() {
         val context = appContext ?: return
-        scanJob?.cancel()
-        scanJob = null
+        cancelAllScans()
         val settings = SettingsStore(context)
         settings.quarkCookie = ""
-        settings.quarkRootFid = ""
-        settings.quarkRootName = ""
+        settings.musicFolders = emptyList()
         QuarkIndexStore.clear(context)
         QuarkAssets.clear(context)
         QuarkRuntime.cookie = ""
@@ -403,43 +467,46 @@ object QuarkLibraryController {
         QuarkVideoController.logout(context)
     }
 
-    private fun startScan(force: Boolean) {
-        val context = appContext ?: return
+    private fun startScan(context: Context, folderFid: String, force: Boolean) {
         val snapshot = _state.value
-        if (!force && snapshot.scanning) return
-        if (snapshot.cookie.isBlank() || snapshot.rootFid.isBlank()) return
-        scanJob?.cancel()
-        _state.update { it.copy(scanning = true, error = null, progress = QuarkScanProgress()) }
+        val folderState = snapshot.folders.firstOrNull { it.folder.fid == folderFid } ?: return
+        if (!force && folderState.scanning) return
+        if (snapshot.cookie.isBlank()) return
+        scanJobs.remove(folderFid)?.cancel()
+        updateFolder(folderFid) { it.copy(scanning = true, error = null, progress = QuarkScanProgress()) }
+        val folder = folderState.folder
         val cookie = QuarkRuntime.cookie.ifBlank { snapshot.cookie }
-        val rootFid = snapshot.rootFid
-        val rootName = snapshot.rootName
-        scanJob = scope.launch {
+        val job = scope.launch {
             try {
-                val index = QuarkScanner.scan(
-                    cookie = cookie,
-                    rootFid = rootFid,
-                    rootName = rootName,
-                    onProgress = { progress ->
-                        _state.update { current ->
-                            if (current.rootFid == rootFid) current.copy(progress = progress) else current
-                        }
-                    },
-                )
-                if (_state.value.rootFid == rootFid) {
+                scanMutex.withLock {
+                    val index = QuarkScanner.scan(
+                        cookie = cookie,
+                        rootFid = folder.fid,
+                        rootName = folder.name,
+                        onProgress = { progress ->
+                            updateFolder(folder.fid) { it.copy(progress = progress) }
+                        },
+                    )
                     QuarkIndexStore.save(context, index)
-                    _state.update { it.copy(index = index, scanning = false) }
+                    updateFolder(folder.fid) { it.copy(index = index, scanning = false, error = null) }
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                _state.update { current ->
-                    if (current.rootFid == rootFid) {
-                        current.copy(scanning = false, error = friendlyQuarkError(error))
-                    } else {
-                        current
-                    }
+                updateFolder(folder.fid) {
+                    it.copy(scanning = false, error = friendlyQuarkError(error))
                 }
             }
+        }
+        scanJobs[folderFid] = job
+    }
+
+    private fun updateFolder(fid: String, transform: (QuarkFolderState) -> QuarkFolderState) {
+        _state.update { current ->
+            if (current.folders.none { it.folder.fid == fid }) current
+            else current.copy(
+                folders = current.folders.map { if (it.folder.fid == fid) transform(it) else it },
+            )
         }
     }
 

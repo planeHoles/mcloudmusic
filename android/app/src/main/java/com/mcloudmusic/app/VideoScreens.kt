@@ -168,6 +168,7 @@ internal fun QuarkVideoRoot(
     val state by QuarkVideoController.state.collectAsState()
     var showLogin by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
+    var selectedFolderFid by remember { mutableStateOf<String?>(null) }
     var selectedVideoId by remember { mutableStateOf<String?>(null) }
 
     if (state.cookie.isBlank() || showLogin) {
@@ -182,55 +183,112 @@ internal fun QuarkVideoRoot(
         return
     }
 
-    if (state.rootFid.isBlank() || picking) {
+    if (picking) {
         VideoFolderPickerScreen(
             cookie = state.cookie,
-            currentRootFid = state.rootFid,
-            currentRootName = state.rootName,
+            existingFids = remember(state.folders) { state.folders.map { it.folder.fid }.toSet() },
             onSelect = { fid, name ->
-                QuarkVideoController.selectFolder(fid, name)
+                QuarkVideoController.addFolder(fid, name)
                 picking = false
+                selectedFolderFid = null
+                selectedVideoId = null
             },
-            onBack = if (state.rootFid.isNotBlank()) ({ picking = false }) else null,
+            onBack = { picking = false },
             onRelogin = { showLogin = true },
         )
         return
     }
 
-    val index = state.index
-    if (index == null) {
-        VideoScanningScreen(
-            state = state,
-            onRetry = { QuarkVideoController.refresh() },
-            onChangeFolder = { picking = true },
+    val selectedFolder = selectedFolderFid?.let { fid ->
+        state.folders.firstOrNull { it.folder.fid == fid }
+    }
+    if (selectedFolder != null) {
+        val index = selectedFolder.index
+        val selectedVideo = selectedVideoId?.let { id -> index?.videos?.firstOrNull { it.id == id } }
+        if (index != null && selectedVideo != null) {
+            VideoPlayerScreen(
+                video = selectedVideo,
+                playlist = index.videos,
+                onBack = { selectedVideoId = null },
+                onSelectVideo = { selectedVideoId = it.id },
+            )
+            return
+        }
+        if (index == null) {
+            val progress = selectedFolder.progress
+            FolderScanningScreen(
+                kind = MainTab.VIDEO,
+                folderName = selectedFolder.folder.name,
+                foldersScanned = progress.foldersScanned,
+                foldersQueued = progress.foldersQueued,
+                fraction = progress.fraction,
+                foundCount = progress.videos,
+                failedFolders = progress.failedFolders,
+                currentFolder = progress.currentFolder,
+                error = selectedFolder.error,
+                playerState = playerState,
+                selectedTab = selectedTab,
+                onTabSelected = onTabSelected,
+                onTogglePlay = onTogglePlay,
+                onOpenNowPlaying = onOpenNowPlaying,
+                onBack = { selectedFolderFid = null; selectedVideoId = null },
+                onRetry = { QuarkVideoController.refresh(selectedFolder.folder.fid) },
+                onRelogin = { showLogin = true },
+            )
+            return
+        }
+        VideoLibraryScreen(
+            folder = selectedFolder,
+            index = index,
+            playerState = playerState,
+            selectedTab = selectedTab,
+            onTabSelected = onTabSelected,
+            onTogglePlay = onTogglePlay,
+            onOpenNowPlaying = onOpenNowPlaying,
+            onPlayVideo = { selectedVideoId = it.id },
+            onBack = { selectedFolderFid = null; selectedVideoId = null },
+            onRefresh = { QuarkVideoController.refresh(selectedFolder.folder.fid) },
+            onAddFolder = { picking = true },
             onRelogin = { showLogin = true },
-            onBackToMusic = { onTabSelected(MainTab.MUSIC) },
+            onLogout = { QuarkLibraryController.logout() },
         )
         return
     }
 
-    val selectedVideo = selectedVideoId?.let { id -> index.videos.firstOrNull { it.id == id } }
-    if (selectedVideo != null) {
-        VideoPlayerScreen(
-            video = selectedVideo,
-            playlist = index.videos,
-            onBack = { selectedVideoId = null },
-            onSelectVideo = { selectedVideoId = it.id },
-        )
-        return
+    val cards = remember(state.folders) {
+        state.folders.map { folderState ->
+            val index = folderState.index
+            val status = when {
+                folderState.scanning && index == null -> "正在同步 · 已发现 ${folderState.progress.videos} 个视频"
+                folderState.scanning -> "正在后台同步 · ${index?.videos?.size ?: 0} 个视频"
+                index == null -> "尚未同步"
+                index.videos.isEmpty() -> "没有找到视频 · ${index.foldersScanned} 个目录"
+                else -> "${index.videos.size} 个视频"
+            }
+            LibraryFolderCardData(
+                fid = folderState.folder.fid,
+                name = folderState.folder.name,
+                status = status,
+                scanning = folderState.scanning,
+                error = folderState.error,
+            )
+        }
     }
-
-    VideoLibraryScreen(
-        state = state,
-        index = index,
+    LibraryFoldersScreen(
+        kind = MainTab.VIDEO,
+        folders = cards,
         playerState = playerState,
         selectedTab = selectedTab,
         onTabSelected = onTabSelected,
         onTogglePlay = onTogglePlay,
         onOpenNowPlaying = onOpenNowPlaying,
-        onPlayVideo = { selectedVideoId = it.id },
-        onRefresh = { QuarkVideoController.refresh() },
-        onChangeFolder = { picking = true },
+        onAddFolder = { picking = true },
+        onOpenFolder = { fid ->
+            selectedFolderFid = fid
+            selectedVideoId = null
+        },
+        onRefreshFolder = { QuarkVideoController.refresh(it) },
+        onRemoveFolder = { QuarkVideoController.removeFolder(it) },
         onRelogin = { showLogin = true },
         onLogout = { QuarkLibraryController.logout() },
     )
@@ -239,13 +297,12 @@ internal fun QuarkVideoRoot(
 @Composable
 private fun VideoFolderPickerScreen(
     cookie: String,
-    currentRootFid: String,
-    currentRootName: String,
+    existingFids: Set<String>,
     onSelect: (String, String) -> Unit,
-    onBack: (() -> Unit)?,
+    onBack: () -> Unit,
     onRelogin: () -> Unit,
 ) {
-    BackHandler(enabled = onBack != null) { onBack?.invoke() }
+    BackHandler(onBack = onBack)
     var stack by remember { mutableStateOf(listOf("0" to "根目录")) }
     var folders by remember { mutableStateOf<List<QuarkItem>?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -270,18 +327,15 @@ private fun VideoFolderPickerScreen(
     Scaffold(
         containerColor = Ink,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            if (onBack != null) CleanBackBar("选择视频文件夹", onBack)
-            else MCloudTopBar("选择视频文件夹", true)
-        },
+        topBar = { CleanBackBar("添加视频文件夹", onBack) },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
             Text("VIDEO LIBRARY", color = Accent, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
-            Text("选择视频文件夹", color = Warm, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+            Text("添加视频文件夹", color = Warm, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
             Spacer(Modifier.height(4.dp))
             Text(
-                "扫描所选目录下的 mp4、mkv、mov、webm 等视频，并自动匹配同目录的 srt / vtt / ass 字幕。",
+                "可连续添加多个文件夹。点开文件夹后按底部按钮加入列表并开始同步；自动扫描 mp4、mkv、mov、webm 等视频及同目录字幕。",
                 color = Muted,
                 fontSize = 13.sp,
                 lineHeight = 19.sp,
@@ -358,88 +412,19 @@ private fun VideoFolderPickerScreen(
             ) {
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("将扫描此视频文件夹", color = Muted, fontSize = 11.sp)
-                        Text(if (currentRootFid.isNotBlank() && current.first == currentRootFid) "/$currentRootName" else pathText, color = Warm, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("将添加此文件夹", color = Muted, fontSize = 11.sp)
+                        Text(pathText, color = Warm, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(10.dp))
+                    val alreadyAdded = current.first in existingFids
                     Button(
                         onClick = { onSelect(current.first, if (current.first == "0") "夸克网盘" else current.second) },
+                        enabled = !alreadyAdded,
                         shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                    ) { Text("开始扫描", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                    ) { Text(if (alreadyAdded) "已在列表中" else "添加并同步", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun VideoScanningScreen(
-    state: QuarkVideoUiState,
-    onRetry: () -> Unit,
-    onChangeFolder: () -> Unit,
-    onRelogin: () -> Unit,
-    onBackToMusic: () -> Unit,
-) {
-    val progress = state.progress
-    Scaffold(
-        containerColor = Ink,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { MCloudTopBar("视频", true) },
-    ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(44.dp))
-            Box(modifier = Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.fillMaxSize(), color = Accent.copy(alpha = 0.75f), strokeWidth = 1.5.dp)
-                Icon(Icons.Rounded.VideoLibrary, contentDescription = null, tint = Accent, modifier = Modifier.size(38.dp))
-            }
-            Spacer(Modifier.height(22.dp))
-            Text("正在整理视频库", color = Warm, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-            Spacer(Modifier.height(8.dp))
-            Text("首次扫描会遍历所选目录并缓存索引，之后打开秒进视频库。", color = Muted, fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(22.dp))
-            Surface(shape = RoundedCornerShape(22.dp), color = InkSurface, border = BorderStroke(1.dp, Hairline), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("扫描进度", color = Muted, fontSize = 13.sp)
-                        Text("${progress.foldersScanned} / ${progress.foldersQueued} 个目录", color = Warm, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)).background(Hairline)) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(progress.fraction.coerceAtLeast(0.04f)).height(6.dp).clip(RoundedCornerShape(999.dp))
-                                .background(Brush.horizontalGradient(listOf(Accent, AccentEnd))),
-                        )
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("已发现 ${progress.videos} 个视频", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        if (progress.failedFolders > 0) Text("${progress.failedFolders} 个目录待重试", color = Bad, fontSize = 12.sp)
-                    }
-                    if (progress.currentFolder.isNotBlank()) {
-                        Text("正在读取 · ${progress.currentFolder}", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text("根目录 /${state.rootName.ifBlank { "夸克网盘" }} · 只读取目录与元数据，不下载视频", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-                }
-            }
-            val currentError = state.error
-            if (currentError != null) {
-                Spacer(Modifier.height(14.dp))
-                ErrorCard(currentError)
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = onRetry, shape = RoundedCornerShape(999.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) { Text("重试同步", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onChangeFolder, shape = RoundedCornerShape(999.dp)) { Text("更换文件夹", fontSize = 13.sp) }
-                    OutlinedButton(onClick = onRelogin, shape = RoundedCornerShape(999.dp)) { Text("重新登录", fontSize = 13.sp) }
-                }
-            } else {
-                Spacer(Modifier.height(18.dp))
-                OutlinedButton(onClick = onChangeFolder, shape = RoundedCornerShape(999.dp)) { Text("改用其他文件夹", fontSize = 13.sp) }
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = onBackToMusic, shape = RoundedCornerShape(999.dp)) { Text("先切回音乐", fontSize = 13.sp) }
             }
         }
     }
@@ -447,7 +432,7 @@ private fun VideoScanningScreen(
 
 @Composable
 private fun VideoLibraryScreen(
-    state: QuarkVideoUiState,
+    folder: VideoFolderState,
     index: VideoIndex,
     playerState: PlayerSnapshot,
     selectedTab: MainTab,
@@ -455,8 +440,9 @@ private fun VideoLibraryScreen(
     onTogglePlay: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onPlayVideo: (VideoItem) -> Unit,
+    onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onChangeFolder: () -> Unit,
+    onAddFolder: () -> Unit,
     onRelogin: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -474,10 +460,12 @@ private fun VideoLibraryScreen(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 VideoLibraryTopBar(
-                    state = state,
-                    index = index,
+                    folderName = folder.folder.name,
+                    scanning = folder.scanning,
+                    videoCount = index.videos.size,
+                    onBack = onBack,
                     onRefresh = onRefresh,
-                    onChangeFolder = onChangeFolder,
+                    onAddFolder = onAddFolder,
                     onRelogin = onRelogin,
                     onLogout = onLogout,
                 )
@@ -493,21 +481,21 @@ private fun VideoLibraryScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                if (state.scanning) {
+                if (folder.scanning) {
                     item {
                         Surface(shape = RoundedCornerShape(18.dp), color = InkSurface, border = BorderStroke(1.dp, Hairline)) {
                             Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Accent, strokeWidth = 2.dp)
                                 Spacer(Modifier.width(10.dp))
-                                Text("正在后台同步 · 已发现 ${state.progress.videos} 个视频", color = Muted, fontSize = 13.sp)
+                                Text("正在后台同步 · 已发现 ${folder.progress.videos} 个视频", color = Muted, fontSize = 13.sp)
                             }
                         }
                     }
                 }
-                if (state.error != null) {
+                if (folder.error != null) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ErrorCard(state.error)
+                            ErrorCard(folder.error)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = onRefresh, shape = RoundedCornerShape(999.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) { Text("重试", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                                 OutlinedButton(onClick = onRelogin, shape = RoundedCornerShape(999.dp)) { Text("重新登录", fontSize = 13.sp) }
@@ -515,7 +503,7 @@ private fun VideoLibraryScreen(
                         }
                     }
                 }
-                if (!index.complete && !state.scanning && state.error == null) {
+                if (!index.complete && !folder.scanning && folder.error == null) {
                     item { Text("有 ${index.failedFolders} 个目录未读到，视频库可能不完整；点右上角刷新可补齐。", color = Muted, fontSize = 13.sp) }
                 }
                 item { CleanSearchField(value = query, onValueChange = { query = it }, placeholder = "搜索视频或文件夹") }
@@ -525,7 +513,7 @@ private fun VideoLibraryScreen(
                             Icon(Icons.Rounded.VideoLibrary, contentDescription = null, tint = Muted, modifier = Modifier.size(48.dp))
                             Text("这个目录里没有视频", color = Warm, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                             Text("选择包含 mp4、mkv、mov、webm 等视频的目录；字幕会自动匹配同目录的 srt / vtt / ass 文件。", color = Muted, fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
-                            Button(onClick = onChangeFolder, shape = RoundedCornerShape(999.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) { Text("选择视频文件夹", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                            Button(onClick = onAddFolder, shape = RoundedCornerShape(999.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) { Text("添加视频文件夹", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         }
                     }
                 } else {
@@ -572,27 +560,43 @@ private fun VideoLibraryScreen(
 
 @Composable
 private fun VideoLibraryTopBar(
-    state: QuarkVideoUiState,
-    index: VideoIndex,
+    folderName: String,
+    scanning: Boolean,
+    videoCount: Int,
+    onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onChangeFolder: () -> Unit,
+    onAddFolder: () -> Unit,
     onRelogin: () -> Unit,
     onLogout: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    Column(modifier = Modifier.fillMaxWidth().background(Ink).statusBarsPadding().padding(horizontal = 20.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().background(Ink).statusBarsPadding().padding(horizontal = 12.dp)) {
         Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "返回文件夹列表", tint = Warm)
+            }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("视频", color = Warm, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
                 Text(
-                    if (state.scanning) "夸克网盘 · 正在同步…" else "夸克网盘 · ${index.videos.size} 个视频",
+                    folderName,
+                    color = Warm,
+                    fontSize = 26.sp,
+                    lineHeight = 31.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (scanning) "夸克网盘 · 正在同步…" else "夸克网盘 · $videoCount 个视频",
                     color = Muted,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            CircleActionButton(icon = Icons.Rounded.Refresh, contentDescription = "重新同步视频", onClick = onRefresh, enabled = !state.scanning, loading = state.scanning)
-            Spacer(Modifier.width(10.dp))
+            CircleActionButton(icon = Icons.Rounded.Refresh, contentDescription = "重新同步视频", onClick = onRefresh, enabled = !scanning, loading = scanning)
+            Spacer(Modifier.width(8.dp))
             Box {
                 CircleActionButton(icon = Icons.Rounded.MoreHoriz, contentDescription = "更多操作", onClick = { menuOpen = true })
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -607,7 +611,7 @@ private fun VideoLibraryTopBar(
                             },
                         )
                     }
-                    DropdownMenuItem(text = { Text("更换视频文件夹…") }, onClick = { menuOpen = false; onChangeFolder() })
+                    DropdownMenuItem(text = { Text("添加其他视频文件夹…") }, onClick = { menuOpen = false; onAddFolder() })
                     DropdownMenuItem(text = { Text("重新登录夸克…") }, onClick = { menuOpen = false; onRelogin() })
                     DropdownMenuItem(text = { Text("退出夸克登录", color = Bad) }, onClick = { menuOpen = false; onLogout() })
                 }

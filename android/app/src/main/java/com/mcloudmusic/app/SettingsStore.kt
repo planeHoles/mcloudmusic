@@ -34,6 +34,20 @@ class SettingsStore(context: Context) {
             prefs.edit().putString("quark_root_name", value.trim()).apply()
         }
 
+    /**
+     * Music folders shown as a list in the Music tab. The legacy single-root
+     * settings above are migrated on first read.
+     */
+    var musicFolders: List<LibraryFolder>
+        get() = readFolders("music_folders", "quark_root_fid", "quark_root_name")
+        set(value) {
+            prefs.edit()
+                .putString("music_folders", encodeLibraryFolders(value))
+                .remove("quark_root_fid")
+                .remove("quark_root_name")
+                .apply()
+        }
+
     var videoRootFid: String
         get() = prefs.getString("video_root_fid", "") ?: ""
         set(value) {
@@ -45,6 +59,26 @@ class SettingsStore(context: Context) {
         set(value) {
             prefs.edit().putString("video_root_name", value.trim()).apply()
         }
+
+    /** Video folders shown as a list in the Video tab, independent of music. */
+    var videoFolders: List<LibraryFolder>
+        get() = readFolders("video_folders", "video_root_fid", "video_root_name")
+        set(value) {
+            prefs.edit()
+                .putString("video_folders", encodeLibraryFolders(value))
+                .remove("video_root_fid")
+                .remove("video_root_name")
+                .apply()
+        }
+
+    private fun readFolders(listKey: String, legacyFidKey: String, legacyNameKey: String): List<LibraryFolder> {
+        val stored = prefs.getString(listKey, null)
+        if (stored != null) return decodeLibraryFolders(stored)
+        val fid = prefs.getString(legacyFidKey, "").orEmpty().trim()
+        if (fid.isEmpty()) return emptyList()
+        val name = prefs.getString(legacyNameKey, "").orEmpty().trim().ifEmpty { "夸克网盘" }
+        return listOf(LibraryFolder(fid, name))
+    }
 
     companion object {
         const val SECRET_QUARK_COOKIE = "quark_cookie_v1"

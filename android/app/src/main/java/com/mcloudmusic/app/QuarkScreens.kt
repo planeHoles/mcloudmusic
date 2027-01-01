@@ -120,6 +120,7 @@ internal fun QuarkRoot(
     val state by QuarkLibraryController.state.collectAsState()
     var showLogin by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
+    var selectedFolderFid by remember { mutableStateOf<String?>(null) }
     var selectedAlbumId by remember { mutableStateOf<String?>(null) }
 
     if (state.cookie.isBlank() || showLogin) {
@@ -134,59 +135,117 @@ internal fun QuarkRoot(
         return
     }
 
-    if (state.rootFid.isBlank() || picking) {
+    if (picking) {
         QuarkFolderPickerScreen(
             cookie = state.cookie,
-            currentRootFid = state.rootFid,
-            currentRootName = state.rootName,
+            existingFids = remember(state.folders) { state.folders.map { it.folder.fid }.toSet() },
             onSelect = { fid, name ->
-                QuarkLibraryController.selectFolder(fid, name)
+                QuarkLibraryController.addFolder(fid, name)
                 picking = false
+                selectedFolderFid = null
+                selectedAlbumId = null
             },
-            onBack = if (state.rootFid.isNotBlank()) ({ picking = false }) else null,
+            onBack = { picking = false },
             onRelogin = { showLogin = true },
         )
         return
     }
 
-    val index = state.index
-    if (index == null) {
-        QuarkScanningScreen(
-            state = state,
-            onRetry = { QuarkLibraryController.refresh() },
-            onChangeFolder = { picking = true },
-            onRelogin = { showLogin = true },
-        )
-        return
+    val selectedFolder = selectedFolderFid?.let { fid ->
+        state.folders.firstOrNull { it.folder.fid == fid }
     }
-
-    val albums = remember(index) { index.albums() }
-    val selectedAlbum = selectedAlbumId?.let { id -> albums.firstOrNull { it.id == id } }
-    if (selectedAlbum != null) {
-        QuarkAlbumDetailScreen(
-            album = selectedAlbum,
+    if (selectedFolder != null) {
+        val index = selectedFolder.index
+        if (index == null) {
+            val progress = selectedFolder.progress
+            FolderScanningScreen(
+                kind = MainTab.MUSIC,
+                folderName = selectedFolder.folder.name,
+                foldersScanned = progress.foldersScanned,
+                foldersQueued = progress.foldersQueued,
+                fraction = progress.fraction,
+                foundCount = progress.tracks,
+                failedFolders = progress.failedFolders,
+                currentFolder = progress.currentFolder,
+                error = selectedFolder.error,
+                playerState = playerState,
+                selectedTab = selectedTab,
+                onTabSelected = onTabSelected,
+                onTogglePlay = onTogglePlay,
+                onOpenNowPlaying = onOpenNowPlaying,
+                onBack = { selectedFolderFid = null; selectedAlbumId = null },
+                onRetry = { QuarkLibraryController.refresh(selectedFolder.folder.fid) },
+                onRelogin = { showLogin = true },
+            )
+            return
+        }
+        val albums = remember(index) { index.albums() }
+        val selectedAlbum = selectedAlbumId?.let { id -> albums.firstOrNull { it.id == id } }
+        if (selectedAlbum != null) {
+            QuarkAlbumDetailScreen(
+                album = selectedAlbum,
+                playerState = playerState,
+                onBack = { selectedAlbumId = null },
+                onPlay = onPlay,
+                onTogglePlay = onTogglePlay,
+                onOpenNowPlaying = onOpenNowPlaying,
+            )
+            return
+        }
+        QuarkLibraryScreen(
+            folder = selectedFolder,
+            index = index,
+            albums = albums,
             playerState = playerState,
-            onBack = { selectedAlbumId = null },
+            selectedTab = selectedTab,
+            onTabSelected = onTabSelected,
             onPlay = onPlay,
             onTogglePlay = onTogglePlay,
             onOpenNowPlaying = onOpenNowPlaying,
+            onOpenAlbum = { selectedAlbumId = it.id },
+            onBack = { selectedFolderFid = null; selectedAlbumId = null },
+            onRefresh = { QuarkLibraryController.refresh(selectedFolder.folder.fid) },
+            onAddFolder = { picking = true },
+            onRelogin = { showLogin = true },
+            onLogout = { QuarkLibraryController.logout() },
         )
         return
     }
 
-    QuarkLibraryScreen(
-        state = state,
-        index = index,
-        albums = albums,
+    val cards = remember(state.folders) {
+        state.folders.map { folderState ->
+            val index = folderState.index
+            val status = when {
+                folderState.scanning && index == null -> "正在同步 · 已发现 ${folderState.progress.tracks} 首歌曲"
+                folderState.scanning -> "正在后台同步 · ${index?.tracks?.size ?: 0} 首歌曲"
+                index == null -> "尚未同步"
+                index.tracks.isEmpty() -> "没有找到音频 · ${index.foldersScanned} 个目录"
+                else -> "${index.tracks.size} 首歌曲 · ${index.albums().size} 张专辑"
+            }
+            LibraryFolderCardData(
+                fid = folderState.folder.fid,
+                name = folderState.folder.name,
+                status = status,
+                scanning = folderState.scanning,
+                error = folderState.error,
+            )
+        }
+    }
+    LibraryFoldersScreen(
+        kind = MainTab.MUSIC,
+        folders = cards,
         playerState = playerState,
         selectedTab = selectedTab,
         onTabSelected = onTabSelected,
-        onPlay = onPlay,
         onTogglePlay = onTogglePlay,
         onOpenNowPlaying = onOpenNowPlaying,
-        onOpenAlbum = { selectedAlbumId = it.id },
-        onRefresh = { QuarkLibraryController.refresh() },
-        onChangeFolder = { picking = true },
+        onAddFolder = { picking = true },
+        onOpenFolder = { fid ->
+            selectedFolderFid = fid
+            selectedAlbumId = null
+        },
+        onRefreshFolder = { QuarkLibraryController.refresh(it) },
+        onRemoveFolder = { QuarkLibraryController.removeFolder(it) },
         onRelogin = { showLogin = true },
         onLogout = { QuarkLibraryController.logout() },
     )
@@ -622,13 +681,12 @@ private fun saveQuarkQrToGallery(context: Context, content: String): Result<Stri
 @Composable
 private fun QuarkFolderPickerScreen(
     cookie: String,
-    currentRootFid: String,
-    currentRootName: String,
+    existingFids: Set<String>,
     onSelect: (String, String) -> Unit,
-    onBack: (() -> Unit)?,
+    onBack: () -> Unit,
     onRelogin: () -> Unit,
 ) {
-    BackHandler(enabled = onBack != null) { onBack?.invoke() }
+    BackHandler(onBack = onBack)
     var stack by remember { mutableStateOf(listOf("0" to "根目录")) }
     var folders by remember { mutableStateOf<List<QuarkItem>?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -657,15 +715,15 @@ private fun QuarkFolderPickerScreen(
     Scaffold(
         containerColor = Ink,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        topBar = { MCloudTopBar("选择文件夹", true, onBack = onBack) },
+        topBar = { MCloudTopBar("添加音乐文件夹", true, onBack = onBack) },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
             Text("QUARK DRIVE", color = Accent, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(7.dp))
-            Text("选择音乐文件夹", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 30.sp, lineHeight = 37.sp)
+            Text("添加音乐文件夹", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 30.sp, lineHeight = 37.sp)
             Spacer(Modifier.height(5.dp))
             Text(
-                "分页读取整个目录，支持中文、英文和 emoji 名称；点开文件夹后按底部按钮同步。",
+                "可连续添加多个文件夹。点开文件夹后按底部按钮加入列表并开始同步；不会移动或修改网盘文件。",
                 color = Muted,
                 fontSize = 11.sp,
                 lineHeight = 18.sp,
@@ -760,9 +818,9 @@ private fun QuarkFolderPickerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("将同步此文件夹", color = Muted, fontSize = 10.sp)
+                        Text("将添加此文件夹", color = Muted, fontSize = 10.sp)
                         Text(
-                            if (currentRootFid.isNotBlank() && current.first == currentRootFid) "/$currentRootName" else pathText,
+                            pathText,
                             color = Warm,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -771,13 +829,15 @@ private fun QuarkFolderPickerScreen(
                         )
                     }
                     Spacer(Modifier.width(10.dp))
+                    val alreadyAdded = current.first in existingFids
                     Button(
                         onClick = { onSelect(current.first, if (current.first == "0") "夸克网盘" else current.second) },
+                        enabled = !alreadyAdded,
                         shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                     ) {
-                        Text("开始扫描", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text(if (alreadyAdded) "已在列表中" else "添加并同步", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                     }
                 }
             }
@@ -818,100 +878,8 @@ private fun FolderCard(folder: QuarkItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QuarkScanningScreen(
-    state: QuarkUiState,
-    onRetry: () -> Unit,
-    onChangeFolder: () -> Unit,
-    onRelogin: () -> Unit,
-) {
-    val progress = state.progress
-    Scaffold(
-        containerColor = Ink,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        topBar = {
-            MCloudTopBar("夸克直连", true)
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(58.dp))
-            Box(modifier = Modifier.size(104.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.fillMaxSize(), color = Accent.copy(alpha = 0.75f), strokeWidth = 1.5.dp)
-                BrandMark(modifier = Modifier.size(62.dp))
-            }
-            Spacer(Modifier.height(24.dp))
-            Text("正在整理夸克曲库", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 29.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "首次同步会遍历所选目录并写入本机索引；以后打开 App 直接显示缓存，再在后台检查更新。",
-                color = Muted,
-                fontSize = 12.sp,
-                lineHeight = 20.sp,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(24.dp))
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = InkSurface,
-                border = BorderStroke(1.dp, Hairline),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("扫描进度", color = Muted, fontSize = 11.sp)
-                        Text("${progress.foldersScanned} / ${progress.foldersQueued} 个目录", color = Warm, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)).background(Hairline)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress.fraction.coerceAtLeast(0.04f))
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Brush.horizontalGradient(listOf(Accent, AccentEnd))),
-                        )
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("已发现 ${progress.tracks} 首歌曲", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        if (progress.failedFolders > 0) {
-                            Text("${progress.failedFolders} 个目录待重试", color = Bad, fontSize = 11.sp)
-                        }
-                    }
-                    if (progress.currentFolder.isNotBlank()) {
-                        Text("正在读取 · ${progress.currentFolder}", color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text("根目录 /${state.rootName.ifBlank { "夸克网盘" }} · 只读取目录与元数据，不下载音频文件", color = Muted, fontSize = 10.sp, lineHeight = 16.sp)
-                }
-            }
-            val currentError = state.error
-            if (currentError != null) {
-                Spacer(Modifier.height(14.dp))
-                ErrorCard(currentError)
-            }
-            Spacer(Modifier.height(22.dp))
-            if (currentError != null) {
-                Button(
-                    onClick = onRetry,
-                    shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
-                ) { Text("重试同步", fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onChangeFolder, shape = RoundedCornerShape(16.dp)) { Text("更换文件夹", fontSize = 12.sp) }
-                    OutlinedButton(onClick = onRelogin, shape = RoundedCornerShape(16.dp)) { Text("重新登录", fontSize = 12.sp) }
-                }
-            } else {
-                OutlinedButton(onClick = onChangeFolder, shape = RoundedCornerShape(16.dp)) { Text("改用其他文件夹", fontSize = 12.sp) }
-                Spacer(Modifier.height(12.dp))
-                Text("扫描在后台进行，可以先去其他页面，回来后进度仍在。", color = Muted, fontSize = 10.sp, textAlign = TextAlign.Center)
-            }
-        }
-    }
-}
-@Composable
 private fun QuarkLibraryScreen(
-    state: QuarkUiState,
+    folder: QuarkFolderState,
     index: QuarkIndex,
     albums: List<QuarkAlbum>,
     playerState: PlayerSnapshot,
@@ -922,7 +890,8 @@ private fun QuarkLibraryScreen(
     onOpenNowPlaying: () -> Unit,
     onOpenAlbum: (QuarkAlbum) -> Unit,
     onRefresh: () -> Unit,
-    onChangeFolder: () -> Unit,
+    onBack: () -> Unit,
+    onAddFolder: () -> Unit,
     onRelogin: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -949,10 +918,12 @@ private fun QuarkLibraryScreen(
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
             topBar = {
                 QuarkLibraryTopBar(
-                    state = state,
-                    index = index,
+                    folderName = folder.folder.name,
+                    scanning = folder.scanning,
+                    trackCount = index.tracks.size,
+                    onBack = onBack,
                     onRefresh = onRefresh,
-                    onChangeFolder = onChangeFolder,
+                    onAddFolder = onAddFolder,
                     onRelogin = onRelogin,
                     onLogout = onLogout,
                 )
@@ -968,13 +939,13 @@ private fun QuarkLibraryScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                if (state.scanning) {
-                    item { QuarkBackgroundSyncCard(progress = state.progress, index = index) }
+                if (folder.scanning) {
+                    item { QuarkBackgroundSyncCard(progress = folder.progress, index = index) }
                 }
-                if (state.error != null) {
+                if (folder.error != null) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ErrorCard(state.error)
+                            ErrorCard(folder.error)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = onRefresh,
@@ -986,7 +957,7 @@ private fun QuarkLibraryScreen(
                         }
                     }
                 }
-                if (!index.complete && !state.scanning) {
+                if (!index.complete && !folder.scanning) {
                     item {
                         Text(
                             "有 ${index.failedFolders} 个目录未读到，曲库可能不完整；点右上角刷新可补齐。",
@@ -1043,24 +1014,12 @@ private fun QuarkLibraryScreen(
                             Text("这个目录里没有音频", color = Warm, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             Text("请确认所选目录包含 mp3、flac、m4a、wav 等音频文件；也可以换一个上级目录再试。", color = Muted, fontSize = 14.sp, lineHeight = 21.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = onChangeFolder, shape = RoundedCornerShape(999.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) { Text("更换文件夹", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                                Button(onClick = onAddFolder, shape = RoundedCornerShape(999.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) { Text("添加文件夹", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                                 OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(999.dp)) { Text("重新同步", fontSize = 13.sp) }
                             }
                         }
                     }
                 } else {
-                    val featured = albums.firstOrNull {
-                        it.coverFid != null && it.artist != "未知艺术家" && it.artist != "未知歌手"
-                    } ?: albums.firstOrNull { it.coverFid != null } ?: albums.firstOrNull()
-                    if (featured != null) {
-                        item {
-                            QuarkFeaturedCard(
-                                album = featured,
-                                onPlay = { onPlay(featured.tracks, 0) },
-                                onOpenAlbum = { onOpenAlbum(featured) },
-                            )
-                        }
-                    }
                     if (albums.isNotEmpty()) {
                         item { SectionTitle("", "专辑") }
                         item {
@@ -1108,10 +1067,12 @@ private fun QuarkLibraryScreen(
 
 @Composable
 private fun QuarkLibraryTopBar(
-    state: QuarkUiState,
-    index: QuarkIndex,
+    folderName: String,
+    scanning: Boolean,
+    trackCount: Int,
+    onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onChangeFolder: () -> Unit,
+    onAddFolder: () -> Unit,
     onRelogin: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -1122,35 +1083,42 @@ private fun QuarkLibraryTopBar(
             .fillMaxWidth()
             .background(Ink)
             .statusBarsPadding()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "返回文件夹列表", tint = Warm)
+            }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "资料库",
+                    folderName,
                     color = Warm,
-                    fontSize = 34.sp,
-                    lineHeight = 40.sp,
+                    fontSize = 26.sp,
+                    lineHeight = 31.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
+                    letterSpacing = (-0.5).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (state.scanning) "夸克网盘 · 正在同步…" else "夸克网盘 · ${index.tracks.size} 首歌曲",
+                    if (scanning) "夸克网盘 · 正在同步…" else "夸克网盘 · $trackCount 首歌曲",
                     color = Muted,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             CircleActionButton(
                 icon = Icons.Rounded.Refresh,
                 contentDescription = "重新同步",
                 onClick = onRefresh,
-                enabled = !state.scanning,
-                loading = state.scanning,
+                enabled = !scanning,
+                loading = scanning,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Box {
                 CircleActionButton(
                     icon = Icons.Rounded.MoreHoriz,
@@ -1170,8 +1138,8 @@ private fun QuarkLibraryTopBar(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text("更换文件夹…") },
-                        onClick = { menuOpen = false; onChangeFolder() },
+                        text = { Text("添加其他音乐文件夹…") },
+                        onClick = { menuOpen = false; onAddFolder() },
                     )
                     DropdownMenuItem(
                         text = { Text("重新登录夸克…") },
@@ -1222,61 +1190,6 @@ private fun QuarkBackgroundSyncCard(progress: QuarkScanProgress, index: QuarkInd
 
 private fun quarkCoverModel(fid: String?): String? =
     fid?.takeIf { it.isNotBlank() }?.let { QUARK_COVER_PREFIX + it }
-
-@Composable
-private fun QuarkFeaturedCard(album: QuarkAlbum, onPlay: () -> Unit, onOpenAlbum: () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Artwork(
-            model = quarkCoverModel(album.coverFid),
-            contentDescription = "${album.name} 封面",
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .shadow(
-                    14.dp,
-                    RoundedCornerShape(22.dp),
-                    clip = false,
-                    ambientColor = Color.Black.copy(alpha = 0.10f),
-                    spotColor = Color.Black.copy(alpha = 0.14f),
-                )
-                .clickable(onClick = onOpenAlbum),
-            shape = RoundedCornerShape(22.dp),
-        )
-        Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    album.name,
-                    color = Warm,
-                    fontSize = 22.sp,
-                    lineHeight = 27.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(onClick = onOpenAlbum),
-                )
-                Text(
-                    "${album.artist} · ${album.tracks.size} 首歌曲",
-                    color = Muted,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Button(
-                onClick = onPlay,
-                modifier = Modifier.size(46.dp),
-                shape = CircleShape,
-                contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
-            ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = "播放整张", modifier = Modifier.size(26.dp))
-            }
-        }
-    }
-}
 
 @Composable
 private fun QuarkAlbumCard(album: QuarkAlbum, onClick: () -> Unit) {

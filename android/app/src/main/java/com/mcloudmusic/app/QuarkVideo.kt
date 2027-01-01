@@ -16,10 +16,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 data class VideoItem(
     val id: String,
@@ -62,14 +65,17 @@ data class VideoScanProgress(
         get() = if (foldersQueued <= 0) 0f else (foldersScanned.toFloat() / foldersQueued.toFloat()).coerceIn(0f, 0.96f)
 }
 
-data class QuarkVideoUiState(
-    val cookie: String = "",
-    val rootFid: String = "",
-    val rootName: String = "",
+data class VideoFolderState(
+    val folder: LibraryFolder,
     val index: VideoIndex? = null,
     val scanning: Boolean = false,
     val progress: VideoScanProgress = VideoScanProgress(),
     val error: String? = null,
+)
+
+data class QuarkVideoUiState(
+    val cookie: String = "",
+    val folders: List<VideoFolderState> = emptyList(),
 )
 
 private val VIDEO_EXTENSIONS = setOf(
@@ -122,32 +128,58 @@ internal fun buildVideoItems(
 }
 
 object QuarkVideoIndexStore {
-    private const val FILE_NAME = "quark-video-index.json"
+    private const val LEGACY_FILE_NAME = "quark-video-index.json"
+    private const val PREFIX = "quark-video-index-"
+
+    private fun fileFor(context: Context, rootFid: String): File =
+        File(context.filesDir, "$PREFIX${folderCacheKey(rootFid)}.json")
+
+    private fun read(file: File): VideoIndex? {
+        if (!file.isFile || file.length() <= 0L) return null
+        return parseVideoIndex(runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return null)
+    }
 
     fun load(context: Context, expectedRootFid: String): VideoIndex? {
-        val file = File(context.filesDir, FILE_NAME)
-        if (!file.isFile || file.length() <= 0L) return null
-        val parsed = parseVideoIndex(runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return null) ?: return null
-        if (expectedRootFid.isNotBlank() && parsed.rootFid != expectedRootFid) return null
-        return parsed
+        val fid = expectedRootFid.trim()
+        if (fid.isEmpty()) return null
+        val own = read(fileFor(context, fid))
+        if (own != null && own.rootFid == fid) return own
+        // Migrate the pre-v0.10 single-root cache into the per-folder store.
+        val legacy = read(File(context.filesDir, LEGACY_FILE_NAME))
+        if (legacy != null && legacy.rootFid == fid) {
+            runCatching { save(context, legacy) }
+            return legacy
+        }
+        return null
     }
 
     fun save(context: Context, index: VideoIndex) {
         val dir = context.filesDir
         dir.mkdirs()
-        val tmp = File(dir, "$FILE_NAME.tmp")
-        val target = File(dir, FILE_NAME)
-        val text = index.toJson()
-        tmp.writeText(text, Charsets.UTF_8)
+        val target = fileFor(context, index.rootFid)
+        val tmp = File(dir, "${target.name}.tmp")
+        tmp.writeText(index.toJson(), Charsets.UTF_8)
         if (!tmp.renameTo(target)) {
-            target.writeText(text, Charsets.UTF_8)
+            target.writeText(index.toJson(), Charsets.UTF_8)
             tmp.delete()
         }
     }
 
+    fun clearForFid(context: Context, rootFid: String) {
+        val target = fileFor(context, rootFid)
+        target.delete()
+        File(context.filesDir, "${target.name}.tmp").delete()
+    }
+
     fun clear(context: Context) {
-        File(context.filesDir, FILE_NAME).delete()
-        File(context.filesDir, "$FILE_NAME.tmp").delete()
+        context.filesDir.listFiles()?.forEach { file ->
+            val name = file.name
+            if (name == LEGACY_FILE_NAME || name == "$LEGACY_FILE_NAME.tmp" ||
+                (name.startsWith(PREFIX) && (name.endsWith(".json") || name.endsWith(".json.tmp")))
+            ) {
+                file.delete()
+            }
+        }
     }
 }
 
@@ -335,7 +367,8 @@ object QuarkVideoController {
     private val _state = MutableStateFlow(QuarkVideoUiState())
     val state: StateFlow<QuarkVideoUiState> = _state.asStateFlow()
     private var appContext: Context? = null
-    private var scanJob: Job? = null
+    private val scanJobs = ConcurrentHashMap<String, Job>()
+    private val scanMutex = Mutex()
 
     @Synchronized
     fun init(context: Context) {
@@ -347,26 +380,30 @@ object QuarkVideoController {
     @Synchronized
     fun reload(context: Context) {
         appContext = context.applicationContext
-        scanJob?.cancel()
-        scanJob = null
+        cancelAllScans()
         reloadInternal(autoScan = true)
+    }
+
+    private fun cancelAllScans() {
+        scanJobs.values.forEach { it.cancel() }
+        scanJobs.clear()
     }
 
     private fun reloadInternal(autoScan: Boolean) {
         val context = appContext ?: return
         val settings = SettingsStore(context)
         val cookie = normalizeQuarkCookie(settings.quarkCookie)
-        val rootFid = settings.videoRootFid.trim()
-        val rootName = settings.videoRootName.trim()
-        val cached = if (rootFid.isNotBlank() && cookie.isNotBlank()) QuarkVideoIndexStore.load(context, rootFid) else null
-        _state.value = QuarkVideoUiState(
-            cookie = cookie,
-            rootFid = rootFid,
-            rootName = rootName,
-            index = cached,
-        )
-        if (autoScan && cookie.isNotBlank() && rootFid.isNotBlank() && shouldAutoRefresh(cached)) {
-            startScan(force = true)
+        val folders = settings.videoFolders
+        cancelAllScans()
+        val states = folders.map { folder ->
+            val cached = if (cookie.isNotBlank()) QuarkVideoIndexStore.load(context, folder.fid) else null
+            VideoFolderState(folder = folder, index = cached)
+        }
+        _state.value = QuarkVideoUiState(cookie = cookie, folders = states)
+        if (autoScan && cookie.isNotBlank()) {
+            states.filter { shouldAutoRefresh(it.index) }.forEach { folderState ->
+                startScan(context, folderState.folder.fid, force = true)
+            }
         }
     }
 
@@ -376,81 +413,118 @@ object QuarkVideoController {
         return System.currentTimeMillis() - cached.scannedAt > AUTO_REFRESH_MS
     }
 
-    fun selectFolder(fid: String, name: String) {
+    /** Adds a folder to the video list; duplicates are ignored and refreshed instead. */
+    fun addFolder(fid: String, name: String) {
         val context = appContext ?: return
-        val normalizedFid = fid.trim()
-        if (normalizedFid.isBlank()) return
+        val normalized = fid.trim()
+        if (normalized.isEmpty()) return
+        val displayName = name.trim().ifEmpty { "夸克网盘" }
         val settings = SettingsStore(context)
-        settings.videoRootFid = normalizedFid
-        settings.videoRootName = name.trim().ifEmpty { "夸克网盘" }
-        scanJob?.cancel()
-        scanJob = null
-        val cached = QuarkVideoIndexStore.load(context, normalizedFid)
-        _state.update {
-            it.copy(
-                rootFid = normalizedFid,
-                rootName = name.trim().ifEmpty { "夸克网盘" },
-                index = cached,
-                scanning = false,
-                progress = VideoScanProgress(),
-                error = null,
+        val existing = _state.value.folders.firstOrNull { it.folder.fid == normalized }
+        if (existing != null) {
+            if (existing.folder.name != displayName) {
+                settings.videoFolders = settings.videoFolders.map {
+                    if (it.fid == normalized) LibraryFolder(normalized, displayName) else it
+                }
+                updateFolder(normalized) { it.copy(folder = LibraryFolder(normalized, displayName)) }
+            }
+            startScan(context, normalized, force = true)
+            return
+        }
+        val stored = settings.videoFolders
+        if (stored.none { it.fid == normalized }) {
+            settings.videoFolders = stored + LibraryFolder(normalized, displayName)
+        }
+        val cached = QuarkVideoIndexStore.load(context, normalized)
+        _state.update { current ->
+            if (current.folders.any { it.folder.fid == normalized }) current
+            else current.copy(
+                folders = current.folders + VideoFolderState(
+                    folder = LibraryFolder(normalized, displayName),
+                    index = cached,
+                ),
             )
         }
-        startScan(force = true)
+        startScan(context, normalized, force = true)
     }
 
-    fun refresh() {
-        if (_state.value.cookie.isBlank() || _state.value.rootFid.isBlank()) return
-        startScan(force = true)
+    fun removeFolder(fid: String) {
+        val context = appContext ?: return
+        val normalized = fid.trim()
+        if (normalized.isEmpty()) return
+        scanJobs.remove(normalized)?.cancel()
+        val settings = SettingsStore(context)
+        settings.videoFolders = settings.videoFolders.filterNot { it.fid == normalized }
+        QuarkVideoIndexStore.clearForFid(context, normalized)
+        _state.update { current ->
+            current.copy(folders = current.folders.filterNot { it.folder.fid == normalized })
+        }
+    }
+
+    /** Refresh one folder, or all folders when [fid] is null. */
+    fun refresh(fid: String? = null) {
+        val context = appContext ?: return
+        val snapshot = _state.value
+        if (snapshot.cookie.isBlank()) return
+        if (fid != null) {
+            if (snapshot.folders.any { it.folder.fid == fid }) startScan(context, fid, force = true)
+        } else {
+            snapshot.folders.forEach { startScan(context, it.folder.fid, force = true) }
+        }
     }
 
     fun logout(context: Context) {
-        scanJob?.cancel()
-        scanJob = null
+        cancelAllScans()
         val settings = SettingsStore(context)
-        settings.videoRootFid = ""
-        settings.videoRootName = ""
+        settings.videoFolders = emptyList()
         QuarkVideoIndexStore.clear(context)
         _state.value = QuarkVideoUiState()
     }
 
-    private fun startScan(force: Boolean) {
-        val context = appContext ?: return
+    private fun startScan(context: Context, folderFid: String, force: Boolean) {
         val snapshot = _state.value
-        if (!force && snapshot.scanning) return
-        if (snapshot.cookie.isBlank() || snapshot.rootFid.isBlank()) return
-        scanJob?.cancel()
-        _state.update { it.copy(scanning = true, error = null, progress = VideoScanProgress()) }
+        val folderState = snapshot.folders.firstOrNull { it.folder.fid == folderFid } ?: return
+        if (!force && folderState.scanning) return
+        if (snapshot.cookie.isBlank()) return
+        scanJobs.remove(folderFid)?.cancel()
+        updateFolder(folderFid) { it.copy(scanning = true, error = null, progress = VideoScanProgress()) }
+        val folder = folderState.folder
         val cookie = QuarkRuntime.cookie.ifBlank { snapshot.cookie }
-        val rootFid = snapshot.rootFid
-        val rootName = snapshot.rootName
-        scanJob = scope.launch {
+        val job = scope.launch {
             try {
-                val index = QuarkVideoScanner.scan(
-                    cookie = cookie,
-                    rootFid = rootFid,
-                    rootName = rootName,
-                    onProgress = { progress ->
-                        _state.update { current ->
-                            if (current.rootFid == rootFid) current.copy(progress = progress) else current
-                        }
-                    },
-                )
-                if (_state.value.rootFid == rootFid) {
+                scanMutex.withLock {
+                    val index = QuarkVideoScanner.scan(
+                        cookie = cookie,
+                        rootFid = folder.fid,
+                        rootName = folder.name,
+                        onProgress = { progress ->
+                            updateFolder(folder.fid) { it.copy(progress = progress) }
+                        },
+                    )
                     QuarkVideoIndexStore.save(context, index)
-                    _state.update { it.copy(index = index, scanning = false) }
+                    updateFolder(folder.fid) { it.copy(index = index, scanning = false, error = null) }
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                _state.update { current ->
-                    if (current.rootFid != rootFid) current
-                    else current.copy(
+                updateFolder(folder.fid) {
+                    it.copy(
                         scanning = false,
-                        error = error.message?.takeIf { it.isNotBlank() }?.take(240) ?: "夸克视频目录读取失败，请稍后重试",
+                        error = error.message?.takeIf { message -> message.isNotBlank() }?.take(240)
+                            ?: "夸克视频目录读取失败，请稍后重试",
                     )
                 }
             }
+        }
+        scanJobs[folderFid] = job
+    }
+
+    private fun updateFolder(fid: String, transform: (VideoFolderState) -> VideoFolderState) {
+        _state.update { current ->
+            if (current.folders.none { it.folder.fid == fid }) current
+            else current.copy(
+                folders = current.folders.map { if (it.folder.fid == fid) transform(it) else it },
+            )
         }
     }
 }

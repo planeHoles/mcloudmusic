@@ -6,6 +6,8 @@ v0.9.0 新增底部「音乐 / 视频」双页签：视频独立选择夸克文�
 
 v0.9.1 修复视频卡顿：夸克 CDN 会限速不带终点的开放式 Range 请求（约 0.1 MB/s）。`QuarkPlayback` 现通过 `QuarkRangePlanner` 把每次读取切成 20 MiB 的定长 Range 分片并顺序拼接，视频页的 ExoPlayer 同步放大缓冲（30–120 秒、目标 128 MB）。
 
+v0.10.0 调整音乐/视频页签结构：音乐库不再固定显示推荐专辑大封面；两个页签顶部都显示用户添加的文件夹列表，可添加多个文件夹并分别建立独立缓存索引，点进文件夹查看里面的专辑、歌曲或视频。两个页签互相独立，首次登录后可直接切到视频页签添加视频，不再要求先配置音乐。
+
 原先的 Tailscale / 内嵌 tsnet / 私有 Navidrome 曲库路径已经删除：`android/tailnet` Go 模块、`libtailnet.aar`、Auth Key 设置、私有曲库界面与 Android 端 BFF 客户端均已移除。APK 不再包含 `libgojni.so`，体积从约 66 MB 降到约 22.7 MB，不再需要 Mac mini、Tailscale 或系统 VPN。根目录的 PWA/BFF 属于独立的 Web 版本，Android 端不再依赖它。
 
 ## 架构
@@ -141,6 +143,21 @@ cd android
 - 截图：`v091-bohai-1080p-playing.png`、`v091-bohai-seek.png`、`v091-bohai-3mbps.png`。
 - Android JVM 单测 26/26 通过（新增 `QuarkRangeTest` 5 项）。
 - APK：`com.mcloudmusic.app` versionName 0.9.1 / versionCode 15，31,863,024 字节，SHA-256 `59761040661986a572f49899a6d5ede51dccd15fcebba82a76d62878ee03fd0b`。
+
+## v0.10.0 多文件夹与独立页签验证
+
+- 存储：`SettingsStore` 新增 `music_folders` / `video_folders`（JSON 文件夹列表），首次读取时自动迁移旧的 `quark_root_fid/name` 与 `video_root_fid/name` 单文件夹配置；`LibraryFolders.kt` 提供列表编解码、去重和稳定的文件夹缓存键。
+- 控制器：`QuarkLibraryController` 与 `QuarkVideoController` 状态改为文件夹列表；每个文件夹独立维护索引、扫描进度、错误与缓存文件（`quark-index-<hash>.json`、`quark-video-index-<hash>.json`），旧的 `quark-index.json` / `quark-video-index.json` 也会自动迁移。添加、重新同步、从列表移除（仅本地列表与索引，不删除网盘文件）、退出登录均按文件夹处理；扫描在后台队列中逐个执行。
+- 界面：新增共享 `FolderListScreens.kt`（文件夹列表、空状态、添加按钮、文件夹操作菜单、移除确认弹窗、独立扫描详情页、底部玻璃页签与迷你播放器）。音乐详情页移除 `QuarkFeaturedCard` 固定推荐大封面；两个详情页顶栏改为返回按钮 + 文件夹名称。
+- 模拟器验证（Android 16，真实夸克网盘）：
+  - 升级安装后旧配置自动迁移：音乐列表显示 `music`（1835 首 · 1433 张专辑），视频列表显示 `渤海小吏《B站充电专属视频合集》`（16 个视频）；点进 `music` 顶部不再有固定大封面，直接是专辑架与歌曲列表。
+  - 音乐页签再添加 `A-Lin` → 列表显示两个文件夹（`music` 1835 首、`A-Lin` 5 首）；点进 `A-Lin` 只显示该文件夹的 5 首歌曲/5 张专辑，返回按钮回到列表。
+  - 视频页签再添加 `reddit` → 列表显示两个文件夹（`渤海小吏` 16 个、`reddit` 1 个）；点进 `reddit` 只显示其 1 个视频，返回正常。
+  - 强制停止并重启后两个列表和缓存计数都保留；偏好文件中写入 `music_folders`、`video_folders` 列表，每个文件夹有独立索引文件。
+  - 清除数据后仅注入登录态：音乐页签显示「还没有音乐文件夹」并保留底部页签栏；不添加任何音乐，直接切到视频页签显示「还没有视频文件夹」，从空状态添加 `reddit` 成功进入视频列表（1 个视频），偏好中只有 `video_folders`、没有 `music_folders`。之后点开视频播放回归正常（进度 0:05、无错误）。
+- 截图：`v010-music-folders.png`、`v010-music-two-folders.png`、`v010-music-folder-detail.png`、`v010-video-folders.png`、`v010-video-two-folders.png`、`v010-fresh-music-empty.png`、`v010-fresh-video-empty.png`、`v010-fresh-video-added.png`。
+- Android JVM 单测 30/30 通过（新增 `LibraryFoldersTest` 4 项）。
+- APK：`com.mcloudmusic.app` versionName 0.10.0 / versionCode 16，31,912,180 字节，SHA-256 `c22fd9c926983b61418493d7660c3515ddf8e65fbb123b85a18f884c0454ee68`。
 
 ### 未在模拟器完成的部分（需要真实用户操作）
 

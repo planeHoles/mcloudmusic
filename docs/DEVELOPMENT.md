@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.9.1，versionCode 15，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 31.9 MB（31,863,024 字节）。
+APK 审计：`com.mcloudmusic.app`，versionName 0.10.0，versionCode 16，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 31.9 MB（31,912,180 字节）。
 
 ### 8.3 模拟器实测
 
@@ -324,6 +324,13 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.9.1，versionCode 15，minSdk
   - `VideoScreens.kt` 为视频 ExoPlayer 配置 `DefaultLoadControl`：最小 30 秒 / 最大 120 秒缓冲、起播 3 秒、重缓冲后 8 秒、目标缓冲 128 MB 且优先按时间而非字节数控制。
   - 模拟器实测（真实夸克网盘）：20250807《香火的秘密》1080p 1.4 GB / 2.27 Mbps 从 0:00 连续播放到 0:57 无停顿（约每 2 秒采样一次），拖到 55:27 后继续平稳推进到 55:54；20251221《改革三部曲终章》1080p 3.09 Mbps 从 0:00 连续播放到 0:42 无停顿；无 FATAL / PlaybackException / HTTP 4xx/5xx。截图：`v091-bohai-1080p-playing.png`、`v091-bohai-seek.png`、`v091-bohai-3mbps.png`。
   - Android JVM 单测 26/26 通过（新增 `QuarkRangeTest` 5 项）。APK `mcloudmusic-debug-0.9.1.apk`：31,863,024 字节，SHA-256 `59761040661986a572f49899a6d5ede51dccd15fcebba82a76d62878ee03fd0b`。
+- **v0.10.0 多文件夹列表 / 移除固定推荐封面 / 音乐与视频独立配置**：
+  - 根因与调整：音乐库顶部固定的大封面来自 `QuarkLibraryScreen` 的 `QuarkFeaturedCard`（按封面与曲目数自动选中首张专辑，当前曲库恰好是周杰伦《叶惠美》），已彻底移除；详情页直接从专辑架与歌曲列表开始。音乐和视频原先各自只有单一 `rootFid`，`QuarkRoot` 在音乐根为空时直接显示选目录页且没有页签栏，导致必须配置音乐后才能进入视频页签。
+  - 多文件夹存储：新增 `LibraryFolders.kt`（`LibraryFolder`、列表 JSON 编解码与去重、SHA-256 缓存键）；`SettingsStore` 增加 `musicFolders` / `videoFolders`，首次读取自动迁移旧单文件夹键；`QuarkLibraryController`、`QuarkVideoController` 状态改为文件夹列表，每个文件夹独立缓存、扫描进度、错误与重试；`QuarkIndexStore` / `QuarkVideoIndexStore` 改为每文件夹独立索引文件（并兼容迁移旧单文件），支持单文件夹移除与重新同步。
+  - 界面：新增 `FolderListScreens.kt`，共享文件夹列表页与扫描详情页；两页签在空状态、列表、详情、扫描期间均保留底部玻璃页签栏与迷你播放器；音乐/视频页签各自有「添加音乐文件夹 / 添加视频文件夹」按钮，选择器改为「添加并同步」并禁止重复添加，添加后回到文件夹列表；详情页顶栏带返回按钮 + 文件夹名 + 单独刷新/添加其他文件夹/外观/重新登录/退出菜单；文件夹卡片菜单支持重新同步与从列表移除（仅移除本地列表与索引，弹出确认，不删网盘文件）。
+  - 模拟器实测：升级迁移后音乐列表显示 `music`（1835 首 · 1433 张专辑），点进无固定大封面；再添加 `A-Lin` 后列表 2 项，点进只有 5 首；视频列表显示 `渤海小吏`（16 个）并再添加 `reddit`（1 个），分别点进只显示各自内容；重启后列表与缓存保留；全新安装仅注入登录态时两页签均显示独立空状态，不添加音乐即可从视频空状态添加 `reddit` 并进入播放器（进度 0:05，无错误）。
+  - 截图：`v010-music-folders.png`、`v010-music-two-folders.png`、`v010-music-folder-detail.png`、`v010-video-folders.png`、`v010-video-two-folders.png`、`v010-fresh-music-empty.png`、`v010-fresh-video-empty.png`、`v010-fresh-video-added.png`。
+  - Android JVM 单测 30/30 通过（新增 `LibraryFoldersTest` 4 项）。APK `mcloudmusic-debug-0.10.0.apk`：31,912,180 字节，SHA-256 `c22fd9c926983b61418493d7660c3515ddf8e65fbb123b85a18f884c0454ee68`。
 
 **验证**
 
