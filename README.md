@@ -4,6 +4,8 @@
 
 `mcloudmusic` 是一个移动优先、可安装为 PWA 的音乐客户端：真实读取本机 Navidrome（Subsonic API）的曲库，支持流式播放、搜索、专辑详情、队列、收藏与最近播放；界面采用深墨底色、编辑式衬线标题、随封面动态取色的「暮色唱片室」视觉语言。
 
+Android 原生版同时提供两种曲库来源：**内嵌 Tailscale 访问 Mac mini 上的私有 Navidrome**，以及 **夸克网盘直连**（在 App 内选目录、建立本地索引、直接流式播放网盘音频，不经过 Mac mini）。
+
 > 本仓库只包含源码、通用部署模板与脱敏文档。个人曲库截图、日志、构建产物、`.env` 与本机连接信息均已通过 `.gitignore` 排除，不纳入版本控制。
 
 ## 功能
@@ -81,15 +83,18 @@ mcloudmusic BFF（Node，127.0.0.1:4580）
 4. **不转码**。当前直接流式传输原始音频（如 FLAC）。如要兼容更多编码或省流量，应安装 ffmpeg 或启用 Navidrome 转码。
 5. **不修改你的网盘、Navidrome 曲库或 Tailscale 账号**。部署只新增本地服务、LaunchAgent 与 tailnet Serve 映射。
 
-## Android 原生版：真正内嵌 Tailscale
+## Android 原生版：内嵌 Tailscale + 夸克网盘直连
 
-`android/` 目录是新的原生 Android 工程（Kotlin + Compose + Media3），与 PWA 共用 Mac mini BFF：
+`android/` 目录是原生 Android 工程（Kotlin + Compose + Media3），与 PWA 共用 Mac mini BFF；v0.4.0 起新增独立的夸克直连来源：
 
 - **内嵌 Tailscale**：Go `tsnet` 用户态节点编译为 `libgojni.so` 跑在 App 进程内，不需要手机安装/打开 Tailscale App，也不申请 `VpnService` 或系统 VPN 权限。
 - **本机回环代理**：Go 侧监听 `127.0.0.1:<随机端口>`，通过 `tsnet.Dial` + MagicDNS 访问 Mac mini 的 `:4580`；Android 侧所有 HTTP/封面/音频请求只访问这个回环地址。
-- **Auth Key 管理**：Auth Key 与目标地址由 Android Keystore 的 AES-256-GCM 密钥加密保存，不写日志、不进 Intent；清除密钥会删除 Keystore 密钥、配置与 tsnet 节点状态。
+- **夸克网盘直连（v0.4.0）**：支持网页登录 / 粘贴 Cookie（Keystore AES-256-GCM 加密保存）；文件夹选择器完整分页并支持筛选，真实 `/music` 目录下 700+ 个歌手文件夹正常显示；递归扫描后写入本地 JSON 索引，重开 App 秒进曲库并在后台增量刷新；专辑目录自带的 `cover.jpg` 和同名 `.lrc` 直接作为封面与同步歌词，缺失歌词时回退 LRCLIB；播放走 Media3 自定义 DataSource，按请求注入 Cookie/Referer/UA，遇到 401/403/412 自动刷新直链，并合并夸克轮换的 `__puus` Cookie。
+- **双来源随时切换**：顶部品牌区的来源标签进入「曲库来源」页；切换来源不会清空另一边的登录、索引与缓存，也不会打断正在播放的队列。
+- **视觉更新（v0.4.0）**：新唱片质感应用图标与品牌标记；「正在播放」改为歌词优先布局——封面放大模糊为背景，叠加深墨渐变压暗保证可读性，当前歌词高亮并自动居中滚动，底部使用半透明毛玻璃控制栏。
+- **Auth Key 管理**：Auth Key 与目标地址由 Android Keystore 的 AES-256-GCM 密钥加密保存，不写日志、不进 Intent；清除 Tailscale 密钥不会删除夸克登录。
 - **后台播放**：Media3 `MediaSessionService` + ExoPlayer 前台服务，Activity 退到后台后继续播放，提供通知/锁屏控制。
-- **已验证**：Go 单测、Android JVM 单测、AAR 构建、Debug APK 构建与 APK 审计（arm64-v8a、无 VPN 权限、v2 调试签名）；Android 16 arm64 模拟器实测启动、Keystore 密文存储与内嵌 tsnet 启动（故意无效的测试 key 被控制面正确拒绝并显示错误）。v0.2.1 修复回环明文策略与重试；v0.2.2 修复 Tailscale Serve 的 Host/404；v0.2.3 增加播放器连接与播放错误诊断；v0.3.0 增加专辑选择/专辑详情/正在播放与同步歌词显示，模拟器真实 BFF 下验证通过；真实有效 Auth Key 的端到端播放与后台保活待真机复验。
+- **已验证**：Go 单测、Android JVM 单测 17/17、AAR 构建、Debug APK 构建与 APK 审计（arm64-v8a、无 VPN 权限、v2 调试签名）；Android 16 arm64 模拟器实测启动、Keystore 密文存储与内嵌 tsnet 启动（故意无效的测试 key 被控制面正确拒绝并显示错误）。v0.2.1 修复回环明文策略与重试；v0.2.2 修复 Tailscale Serve 的 Host/404；v0.2.3 增加播放器连接与播放错误诊断；v0.3.0 增加专辑选择/专辑详情/正在播放与同步歌词显示；v0.4.0 在模拟器用真实夸克 `/music` 目录完成全量扫描（2289 个目录、1835 首歌曲、1433 张专辑），真实 FLAC 直连播放 `PLAYING`、同名 `.lrc` 加载并高亮、封面来自网盘 `cover.jpg`。真实有效 Tailscale Auth Key 的端到端播放与后台保活仍待真机复验；夸克接口为非官方接口，存在失效/风控风险。
 
 构建、安装、安全设计与限制详见 [Android 原生工程说明](android/README.md)。
 
@@ -123,3 +128,4 @@ mcloudmusic/
 - Tempo：`CappielloAntonio/tempo`（GPL-3.0），本项目的调研对象与回退客户端。
 - Navidrome、Tailscale：本机基础设施，本项目只做只读集成。
 - 本项目自有代码采用 MIT License（Tempo 代码未复制进本项目）。
+- 听屿（Tingyu）：`halunhaku/tingyu`（MIT），夸克网盘目录读取、直链解析与网页登录流程的参考实现；归属与完整许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

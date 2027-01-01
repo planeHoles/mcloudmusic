@@ -6,10 +6,8 @@
 
 - 工作目录：`mcloudmusic/`
 - 私有仓库：`planeHoles/mcloudmusic`（private，`main`）
-- 最新提交：`e5a3629`（本地 debug BFF harness）；播放错误诊断在 `2a7082e`
-- APK 产物（不入 Git，已上传夸克网盘 /「安装包」）：
-  - `mcloudmusic-debug-0.2.3.apk`：带播放器连接/播放错误卡片的真机测试版
-  - `mcloudmusic-debug-0.2.4.apk`：本地 debug harness（`dev_local_bff`）
+- 当前版本：`v0.4.0`（Android 双来源：内嵌 Tailscale 私有曲库 + 夸克网盘直连；具体提交见 `git log`）
+- APK 产物（不入 Git）：`artifacts/android/mcloudmusic-debug-0.4.0.apk`（约 62 MB）
 
 ## 2. 已完成
 
@@ -23,6 +21,14 @@
   - Media3 仪器测试 `PlaybackServiceTest` 通过（真实 Service/Controller/ExoPlayer 播放回环 HTTP WAV，含 Range，位置前进）。
   - 本地 debug 直连 BFF（`adb reverse tcp:4580 tcp:4580` + `--ez dev_local_bff true`）实测：真实曲库加载成功，真实 FLAC 播放成功，MediaSession `PLAYING`、position≈3s、buffered≈53s，无 ExoPlayer/HTTP 错误。
   - Go 反向代理对真实 BFF `/api/health`、`/api/home`、`/api/stream`（Range 64KB FLAC）透传通过。
+- **v0.4.0 夸克网盘直连**：
+  - `QuarkClient` / `QuarkModels` / `QuarkLibraryController` / `QuarkPlayback` / `QuarkScreens` / `LyricsSupport` 已接入；参考 Tingyu MIT 实现，归属见根目录 `THIRD_PARTY_NOTICES.md`。
+  - 支持网页登录与粘贴 Cookie（Keystore AES-256-GCM 加密）；文件夹选择器分页取全 + 筛选，真实根目录 `music` 与 `/music` 下 746 个歌手目录均正常显示。
+  - 本地 JSON 索引缓存：真实 `/music` 全量扫描 2289 个目录、1835 首歌曲、1433 张专辑，0 失败；后续启动读缓存秒开。
+  - 目录内 `cover.jpg` / 同名 `.lrc` 直接绑定为封面/歌词；真实曲库 1410/1433 张专辑有封面、1831/1835 首有 `.lrc`；缺失 `.lrc` 回退 LRCLIB。
+  - 真实 FLAC 直连播放通过：MediaSession `PLAYING`，position≈34s、buffered≈87s；「正在播放」加载并高亮同步歌词，封面为模糊背景，控件为半透明毛玻璃栏。
+  - 修复夸克 `Set-Cookie: __puus` 轮换：直链下载响应后合并轮换 Cookie、更新内存并加密回写，否则 CDN 返回 HTTP 412。直链 401/403/412 自动刷新重试已实现。
+  - 新应用图标（深墨渐变 + 暖橙唱片，含 monochrome 层）与顶部品牌标记已替换；Android JVM 单测 17/17 通过。
 
 ## 3. 当前未解决问题
 
@@ -49,6 +55,13 @@
 - 一次性/ephemeral key 重装会失效；建议 reusable 非 ephemeral key，并在 Tailscale 管理台关闭该 Android 节点的 key expiry。
 - 更优雅的长期方案：`tsnet` 浏览器交互登录（无 Auth Key，用户浏览器确认；重装后重新确认一次）。尚未实现。
 
+### 3.4 夸克直连待真机确认
+
+- 模拟器端到端使用 debug 版注入真实 Cookie 完成；网页二维码/短信登录与粘贴 Cookie UI 已实现并进入 APK，但未在模拟器完成真实扫码。
+- 待真机验证：首次网页登录、Cookie 过期后重新登录、长时间播放/跨网络时直链自动刷新、不同 ROM 后台播放与通知封面。
+- 缺失封面目前使用唱片占位图（无在线封面补全）；缺失 `.lrc` 已回退 LRCLIB。
+- 夸克接口为消费者非官方接口，存在失效/风控风险；Tingyu 的封面/歌词问题通过「读取专辑目录自带 cover/.lrc + 本地缓存」解决，不依赖其在线补全匹配。
+
 ## 4. 本地快速验证命令（无需手机/无需 Auth Key）
 
 ```bash
@@ -58,11 +71,13 @@ cd mcloudmusic/android
 
 # 真实 BFF/真实 FLAC 的 debug harness
 adb reverse tcp:4580 tcp:4580
-adb install -r ../artifacts/android/mcloudmusic-debug-0.2.4.apk
+adb install -r ../artifacts/android/mcloudmusic-debug-0.4.0.apk
 adb shell am start -n com.mcloudmusic.app/.MainActivity --ez dev_local_bff true
 ```
 
 注意：`dev_local_bff` 仅 `BuildConfig.DEBUG` + 显式 Intent extra 生效，跳过 tsnet 直连 `127.0.0.1:4580`，用于把 App/Media3/HTTP 问题与 tsnet 问题分开定位。
+
+夸克直连调试：同一 APK 可加 `--es dev_source quark --es dev_quark_cookie_b64 <base64>`（仅 debug 分支读取，保存后从 Intent 移除）；真实 Cookie 从 `~/.quark-webdav/quark.env` 在主机内存中读取并 base64，不写入仓库或日志。详见 `android/README.md`。
 
 ## 5. 蜂群协作方式
 

@@ -1,0 +1,453 @@
+package com.mcloudmusic.app
+
+import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/** Persists only metadata (never a cookie or direct link) for instant startup. */
+object QuarkIndexStore {
+    private const val FILE_NAME = "quark-index.json"
+
+    fun load(context: Context, expectedRootFid: String): QuarkIndex? {
+        val file = File(context.filesDir, FILE_NAME)
+        if (!file.isFile || file.length() <= 0L) return null
+        val parsed = parseQuarkIndex(runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return null)
+            ?: return null
+        if (expectedRootFid.isNotBlank() && parsed.rootFid != expectedRootFid) return null
+        return parsed
+    }
+
+    fun save(context: Context, index: QuarkIndex) {
+        val dir = context.filesDir
+        dir.mkdirs()
+        val tmp = File(dir, "$FILE_NAME.tmp")
+        val target = File(dir, FILE_NAME)
+        tmp.writeText(index.toJson(), Charsets.UTF_8)
+        if (!tmp.renameTo(target)) {
+            target.writeText(index.toJson(), Charsets.UTF_8)
+            tmp.delete()
+        }
+    }
+
+    fun clear(context: Context) {
+        File(context.filesDir, FILE_NAME).delete()
+        File(context.filesDir, "$FILE_NAME.tmp").delete()
+    }
+}
+
+object QuarkScanner {
+    private data class FolderNode(
+        val fid: String,
+        val name: String,
+        val path: List<String>,
+    )
+
+    /**
+     * Breadth-first scan with a small concurrent batch. Each artist/album
+     * folder is listed once, paginated completely, and its sibling `cover.*`
+     * and `.lrc` files are attached to the audio files in that folder.
+     */
+    suspend fun scan(
+        cookie: String,
+        rootFid: String,
+        rootName: String,
+        client: QuarkClient = QuarkRuntime.client,
+        concurrency: Int = 6,
+        pageSize: Int = QuarkClient.DEFAULT_PAGE_SIZE,
+        maxFolders: Int = 4000,
+        maxTracks: Int = 12000,
+        clock: () -> Long = { System.currentTimeMillis() },
+        onProgress: (QuarkScanProgress) -> Unit = {},
+    ): QuarkIndex = coroutineScope {
+        val tracks = mutableListOf<Song>()
+        val visited = mutableSetOf<String>()
+        val queue = ArrayDeque<FolderNode>()
+        val start = FolderNode(rootFid, rootName, emptyList())
+        visited.add(rootFid)
+        queue.add(start)
+        var foldersScanned = 0
+        var failedFolders = 0
+        var incomplete = false
+        var lastError: String = ""
+        var hitLimit = false
+        val listeners = onProgress
+
+        fun publish(current: String) {
+            listeners(
+                QuarkScanProgress(
+                    foldersScanned = foldersScanned,
+                    foldersQueued = foldersScanned + queue.size,
+                    tracks = tracks.size,
+                    failedFolders = failedFolders,
+                    currentFolder = current,
+                ),
+            )
+        }
+
+        publish(rootName)
+
+        while (queue.isNotEmpty() && foldersScanned < maxFolders && tracks.size < maxTracks) {
+            currentCoroutineContext().ensureActive()
+            val batch = mutableListOf<FolderNode>()
+            while (batch.size < concurrency && queue.isNotEmpty()) {
+                batch.add(queue.removeFirst())
+            }
+            val results = batch.map { node ->
+                async {
+                    val outcome = try {
+                        Result.success(client.listFolderBlocking(cookie, node.fid, pageSize))
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Throwable) {
+                        Result.failure(error)
+                    }
+                    node to outcome
+                }
+            }.awaitAll()
+
+            for ((node, outcome) in results) {
+                currentCoroutineContext().ensureActive()
+                foldersScanned++
+                val listing = outcome.getOrNull()
+                if (listing == null) {
+                    val error = outcome.exceptionOrNull()
+                    if (error is QuarkAuthException) throw error
+                    failedFolders++
+                    lastError = error?.message ?: "目录读取失败"
+                    continue
+                }
+                if (!listing.complete) {
+                    incomplete = true
+                    if (lastError.isBlank()) lastError = listing.incompleteReason
+                }
+                val files = listing.items.filterNot { it.isDir }
+                val directories = listing.items.filter { it.isDir }
+                val audioFiles = files.filter { isAudioFile(it.name) }
+                val imageFiles = files.filter { isImageFile(it.name) }
+                val lyricFiles = files.filter { isLyricFile(it.name) }
+                if (audioFiles.isNotEmpty()) {
+                    val built = buildQuarkTracks(
+                        folderFid = node.fid,
+                        folderName = node.name,
+                        folderPath = node.path,
+                        rootName = rootName,
+                        audioFiles = audioFiles,
+                        imageFiles = imageFiles,
+                        lyricFiles = lyricFiles,
+                    )
+                    for (track in built) {
+                        if (tracks.size >= maxTracks) {
+                            hitLimit = true
+                            break
+                        }
+                        tracks.add(track)
+                    }
+                }
+                for (directory in directories) {
+                    if (visited.add(directory.fid)) {
+                        queue.add(FolderNode(directory.fid, directory.name, node.path + directory.name))
+                    }
+                }
+            }
+            publish(batch.lastOrNull()?.name ?: rootName)
+        }
+
+        if (queue.isNotEmpty()) hitLimit = true
+        val sorted = tracks.sortedWith(
+            compareBy<Song> { it.artist.lowercase() }
+                .thenBy { it.album.lowercase() }
+                .thenBy { it.title.lowercase() },
+        )
+        val complete = !hitLimit && !incomplete && failedFolders == 0 && queue.isEmpty()
+        QuarkIndex(
+            rootFid = rootFid,
+            rootName = rootName,
+            scannedAt = clock(),
+            complete = complete,
+            foldersScanned = foldersScanned,
+            failedFolders = failedFolders,
+            tracks = sorted,
+        )
+    }
+}
+
+object QuarkAssets {
+    private val coverLocks = ConcurrentHashMap<String, Mutex>()
+    private val lyricLocks = ConcurrentHashMap<String, Mutex>()
+
+    private fun coverDir(context: Context): File = File(context.filesDir, "quark-covers").apply { mkdirs() }
+    private fun lyricDir(context: Context): File = File(context.filesDir, "quark-lyrics").apply { mkdirs() }
+
+    private fun coverFileRaw(context: Context, fid: String): File = File(coverDir(context), "$fid.img")
+    private fun lyricFileRaw(context: Context, fid: String): File = File(lyricDir(context), "$fid.lrc")
+
+    fun cachedCoverFile(context: Context, fid: String?): File? {
+        if (fid.isNullOrBlank()) return null
+        return coverFileRaw(context, fid).takeIf { it.isFile && it.length() > 0L }
+    }
+
+    private fun writeAtomic(target: File, bytes: ByteArray) {
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            target.writeBytes(bytes)
+            tmp.delete()
+        }
+    }
+
+    suspend fun coverFile(context: Context, fid: String?): File? {
+        if (fid.isNullOrBlank()) return null
+        cachedCoverFile(context, fid)?.let { return it }
+        val cookie = QuarkRuntime.cookie
+        if (cookie.isBlank()) return null
+        val lock = coverLocks.getOrPut(fid) { Mutex() }
+        return lock.withLock {
+            cachedCoverFile(context, fid)?.let { return@withLock it }
+            runCatching {
+                val bytes = QuarkRuntime.client.fetchAsset(cookie, fid, maxBytes = 20 * 1024 * 1024)
+                val target = coverFileRaw(context, fid)
+                writeAtomic(target, bytes)
+                target
+            }.getOrNull()
+        }
+    }
+
+    suspend fun lyrics(context: Context, fid: String?): LyricsData? {
+        if (fid.isNullOrBlank()) return null
+        val cookie = QuarkRuntime.cookie
+        if (cookie.isBlank()) return null
+        val lock = lyricLocks.getOrPut(fid) { Mutex() }
+        return lock.withLock {
+            val target = lyricFileRaw(context, fid)
+            val text = if (target.isFile && target.length() > 0L) {
+                runCatching { target.readText(Charsets.UTF_8) }.getOrNull()
+            } else {
+                val fetched = runCatching {
+                    val bytes = QuarkRuntime.client.fetchAsset(cookie, fid, maxBytes = 4 * 1024 * 1024)
+                    writeAtomic(target, bytes)
+                    String(bytes, Charsets.UTF_8)
+                }.getOrNull()
+                fetched
+            }
+            text?.let { LrcParser.parse(it) }
+        }
+    }
+
+    fun clear(context: Context) {
+        coverDir(context).deleteRecursively()
+        lyricDir(context).deleteRecursively()
+        coverLocks.clear()
+        lyricLocks.clear()
+    }
+}
+
+data class QuarkUiState(
+    val cookie: String = "",
+    val rootFid: String = "",
+    val rootName: String = "",
+    val index: QuarkIndex? = null,
+    val scanning: Boolean = false,
+    val progress: QuarkScanProgress = QuarkScanProgress(),
+    val error: String? = null,
+) {
+    val loggedIn: Boolean get() = cookie.isNotBlank()
+}
+
+/**
+ * App-wide Quark library state. Living outside the Activity means a scan keeps
+ * running while the user opens Now Playing or switches screens, and the cached
+ * index is shown immediately on the next launch while a stale copy refreshes.
+ */
+object QuarkLibraryController {
+    private const val AUTO_REFRESH_MS = 6 * 60 * 60 * 1000L
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _state = MutableStateFlow(QuarkUiState())
+    val state: StateFlow<QuarkUiState> = _state.asStateFlow()
+    private var appContext: Context? = null
+    private var scanJob: Job? = null
+
+    @Synchronized
+    fun init(context: Context) {
+        if (appContext != null) return
+        appContext = context.applicationContext
+        installCookieRotationHandler()
+        reloadInternal(autoScan = true)
+    }
+
+    /** Re-reads settings/cache. Used at startup and by the debug cookie harness. */
+    @Synchronized
+    fun reload(context: Context) {
+        appContext = context.applicationContext
+        installCookieRotationHandler()
+        scanJob?.cancel()
+        scanJob = null
+        reloadInternal(autoScan = true)
+    }
+
+    /**
+     * Quark rotates `__puus` on list/download responses. Keep the in-memory
+     * runtime and the Keystore-encrypted copy in sync; a debug log is never used.
+     */
+    private fun installCookieRotationHandler() {
+        QuarkRuntime.client.onCookieRotated = { rotated ->
+            val normalized = normalizeQuarkCookie(rotated)
+            if (normalized.isNotBlank()) {
+                QuarkRuntime.cookie = normalized
+                val context = appContext
+                if (context != null && _state.value.cookie.isNotBlank()) {
+                    runCatching { SettingsStore(context).quarkCookie = normalized }
+                }
+            }
+        }
+    }
+
+    private fun reloadInternal(autoScan: Boolean) {
+        val context = appContext ?: return
+        val settings = SettingsStore(context)
+        val cookie = normalizeQuarkCookie(settings.quarkCookie)
+        val rootFid = settings.quarkRootFid.trim()
+        val rootName = settings.quarkRootName.trim()
+        val cached = if (rootFid.isNotBlank()) QuarkIndexStore.load(context, rootFid) else null
+        QuarkRuntime.cookie = cookie
+        _state.value = QuarkUiState(
+            cookie = cookie,
+            rootFid = rootFid,
+            rootName = rootName,
+            index = cached,
+        )
+        if (autoScan && cookie.isNotBlank() && rootFid.isNotBlank() && shouldAutoRefresh(cached)) {
+            startScan(force = true)
+        }
+    }
+
+    private fun shouldAutoRefresh(cached: QuarkIndex?): Boolean {
+        if (cached == null) return true
+        if (!cached.complete) return true
+        return System.currentTimeMillis() - cached.scannedAt > AUTO_REFRESH_MS
+    }
+
+    /** Saves an already validated cookie. Keeps the existing folder if there is one. */
+    fun saveCookie(raw: String) {
+        val context = appContext ?: return
+        val cookie = normalizeQuarkCookie(raw)
+        if (cookie.isBlank()) return
+        val settings = SettingsStore(context)
+        settings.quarkCookie = cookie
+        QuarkRuntime.cookie = cookie
+        _state.update { it.copy(cookie = cookie, error = null) }
+        if (_state.value.rootFid.isNotBlank()) {
+            startScan(force = true)
+        }
+    }
+
+    fun selectFolder(fid: String, name: String) {
+        val context = appContext ?: return
+        val normalizedFid = fid.trim()
+        if (normalizedFid.isBlank()) return
+        val settings = SettingsStore(context)
+        settings.quarkRootFid = normalizedFid
+        settings.quarkRootName = name.trim().ifEmpty { "夸克网盘" }
+        scanJob?.cancel()
+        scanJob = null
+        val cached = QuarkIndexStore.load(context, normalizedFid)
+        _state.update {
+            it.copy(
+                rootFid = normalizedFid,
+                rootName = name.trim().ifEmpty { "夸克网盘" },
+                index = cached,
+                scanning = false,
+                progress = QuarkScanProgress(),
+                error = null,
+            )
+        }
+        startScan(force = true)
+    }
+
+    fun refresh() {
+        if (_state.value.cookie.isBlank() || _state.value.rootFid.isBlank()) return
+        startScan(force = true)
+    }
+
+    fun logout() {
+        val context = appContext ?: return
+        scanJob?.cancel()
+        scanJob = null
+        val settings = SettingsStore(context)
+        settings.quarkCookie = ""
+        settings.quarkRootFid = ""
+        settings.quarkRootName = ""
+        QuarkIndexStore.clear(context)
+        QuarkAssets.clear(context)
+        QuarkRuntime.cookie = ""
+        QuarkRuntime.client.invalidateAll()
+        _state.value = QuarkUiState()
+    }
+
+    private fun startScan(force: Boolean) {
+        val context = appContext ?: return
+        val snapshot = _state.value
+        if (!force && snapshot.scanning) return
+        if (snapshot.cookie.isBlank() || snapshot.rootFid.isBlank()) return
+        scanJob?.cancel()
+        _state.update { it.copy(scanning = true, error = null, progress = QuarkScanProgress()) }
+        val cookie = QuarkRuntime.cookie.ifBlank { snapshot.cookie }
+        val rootFid = snapshot.rootFid
+        val rootName = snapshot.rootName
+        scanJob = scope.launch {
+            try {
+                val index = QuarkScanner.scan(
+                    cookie = cookie,
+                    rootFid = rootFid,
+                    rootName = rootName,
+                    onProgress = { progress ->
+                        _state.update { current ->
+                            if (current.rootFid == rootFid) current.copy(progress = progress) else current
+                        }
+                    },
+                )
+                if (_state.value.rootFid == rootFid) {
+                    QuarkIndexStore.save(context, index)
+                    _state.update { it.copy(index = index, scanning = false) }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                _state.update { current ->
+                    if (current.rootFid == rootFid) {
+                        current.copy(scanning = false, error = friendlyQuarkError(error))
+                    } else {
+                        current
+                    }
+                }
+            }
+        }
+    }
+
+    private fun friendlyQuarkError(error: Throwable): String {
+        val message = error.message?.trim().orEmpty()
+        return when {
+            error is QuarkAuthException -> message.ifEmpty { "夸克网盘登录凭据已失效，请重新登录" }
+            error is QuarkRateLimitException -> message.ifEmpty { "夸克网盘请求过于频繁，请稍候再试" }
+            message.isBlank() -> "夸克目录读取失败，请稍后重试"
+            else -> message.take(240)
+        }
+    }
+}

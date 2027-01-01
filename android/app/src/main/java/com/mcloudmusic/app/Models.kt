@@ -3,6 +3,9 @@ package com.mcloudmusic.app
 import org.json.JSONArray
 import org.json.JSONObject
 
+const val SOURCE_NAVIDROME = "navidrome"
+const val SOURCE_QUARK = "quark"
+
 data class Song(
     val id: String,
     val title: String,
@@ -12,6 +15,15 @@ data class Song(
     val duration: Int,
     val suffix: String?,
     val bitRate: Int?,
+    val source: String = SOURCE_NAVIDROME,
+    /** Album grouping key; for Quark this is the album folder's FID. */
+    val albumId: String? = null,
+    /** FID of the folder-local cover image on Quark Drive. */
+    val coverFid: String? = null,
+    /** FID of the folder-local `.lrc` file on Quark Drive. */
+    val lyricsFid: String? = null,
+    val sizeBytes: Long = 0L,
+    val path: String? = null,
 )
 
 data class Album(
@@ -113,6 +125,7 @@ fun parseSong(json: JSONObject): Song = Song(
     duration = json.optInt("duration", 0),
     suffix = json.nullableString("suffix"),
     bitRate = json.optIntOrNull("bitRate"),
+    source = SOURCE_NAVIDROME,
 )
 
 fun parseAlbum(json: JSONObject): Album = Album(

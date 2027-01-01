@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -41,7 +43,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lock
@@ -58,6 +59,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +67,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -78,10 +81,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -93,6 +100,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import coil.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -102,14 +110,14 @@ import tailnet.Tailnet
 import java.io.File
 import java.util.Locale
 
-private val Ink = Color(0xFF0A0A0C)
-private val InkSurface = Color(0xFF15151A)
-private val InkRaised = Color(0xFF1E1E25)
-private val Accent = Color(0xFFF2A65A)
-private val Warm = Color(0xFFF5F1EB)
-private val Muted = Color(0xFFA9A39C)
-private val Good = Color(0xFF9EE6C4)
-private val Bad = Color(0xFFF08A7A)
+internal val Ink = Color(0xFF0A0A0C)
+internal val InkSurface = Color(0xFF15151A)
+internal val InkRaised = Color(0xFF1E1E25)
+internal val Accent = Color(0xFFF2A65A)
+internal val Warm = Color(0xFFF5F1EB)
+internal val Muted = Color(0xFFA9A39C)
+internal val Good = Color(0xFF9EE6C4)
+internal val Bad = Color(0xFFF08A7A)
 
 class MainActivity : ComponentActivity() {
     private lateinit var settings: SettingsStore
@@ -123,6 +131,24 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = false
         }
         settings = SettingsStore(this)
+        if (BuildConfig.DEBUG) {
+            // Debug-only emulator harness: inject a real Quark cookie without
+            // putting it in logs, source control or the release build.
+            val devCookie = intent.getStringExtra("dev_quark_cookie") ?: intent.getStringExtra("dev_quark_cookie_b64")
+                ?.let { encoded -> runCatching { String(Base64.decode(encoded, Base64.NO_WRAP), Charsets.UTF_8) }.getOrNull() }
+            val devSource = intent.getStringExtra("dev_source")
+            if (!devCookie.isNullOrBlank()) {
+                settings.quarkCookie = devCookie
+                intent.removeExtra("dev_quark_cookie")
+                intent.removeExtra("dev_quark_cookie_b64")
+            }
+            if (devSource == SOURCE_QUARK || devSource == SOURCE_NAVIDROME) {
+                settings.sourceMode = devSource
+            }
+            if (!devCookie.isNullOrBlank() || devSource != null) {
+                QuarkLibraryController.reload(this)
+            }
+        }
         playerConnection = PlayerConnection(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -173,6 +199,8 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
     var hostnameInput by remember { mutableStateOf(settings.hostname) }
     var authKeyInput by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(settings.hasAuthKey()) }
+    var sourceMode by remember { mutableStateOf(settings.sourceMode.ifBlank { SOURCE_NAVIDROME }) }
+    var showSourcePicker by remember { mutableStateOf(false) }
     var proxyBase by remember { mutableStateOf<String?>(if (devLocalBff) "http://127.0.0.1:4580" else null) }
     var tailnetStatus by remember { mutableStateOf(parseTailnetStatus(Tailnet.status())) }
     var busy by remember { mutableStateOf(false) }
@@ -304,7 +332,7 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
                 runCatching { Tailnet.stop() }
                 File(context.filesDir, "tailnet").deleteRecursively()
             }
-            settings.clearSecrets()
+            settings.clearTailnet()
             targetInput = ""
             controlInput = ""
             hostnameInput = SettingsStore.DEFAULT_HOSTNAME
@@ -344,10 +372,13 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
     LaunchedEffect(Unit) {
         if (devLocalBff) {
             refreshLibrary("http://127.0.0.1:4580")
-            return@LaunchedEffect
         }
         if (targetInput.isBlank()) targetInput = settings.target
-        if (settings.hasAuthKey() && settings.target.isNotBlank()) {
+    }
+
+    LaunchedEffect(sourceMode) {
+        if (devLocalBff || sourceMode != SOURCE_NAVIDROME) return@LaunchedEffect
+        if (proxyBase == null && settings.hasAuthKey() && settings.target.isNotBlank()) {
             startTailnet(null)
         }
     }
@@ -364,6 +395,15 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
     val statusOk = (proxyBase != null || devLocalBff) && health?.ok == true
 
     when {
+        showSourcePicker -> SourcePickerScreen(
+            current = sourceMode,
+            onSelect = { mode ->
+                sourceMode = mode
+                settings.sourceMode = mode
+                showSourcePicker = false
+            },
+            onBack = { showSourcePicker = false },
+        )
         showSettings -> SettingsScreen(
             status = tailnetStatus,
             health = health,
@@ -395,6 +435,14 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
             onPrevious = { playerConnection.previous() },
             onSeek = { playerConnection.seekTo(it) },
         )
+        sourceMode == SOURCE_QUARK -> QuarkRoot(
+            baseUrl = proxyBase.orEmpty(),
+            playerState = playerState,
+            onPlay = { songs, index -> playerConnection.play(songs, index, proxyBase.orEmpty()) },
+            onTogglePlay = { playerConnection.toggle() },
+            onOpenNowPlaying = { showNowPlaying = true },
+            onOpenSourcePicker = { showSourcePicker = true },
+        )
         albumLoading -> LoadingScreen("正在打开专辑…")
         albumDetail != null -> {
             val base = proxyBase.orEmpty()
@@ -423,6 +471,7 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
             busy = busy,
             error = error,
             onStart = { startTailnet(null) },
+            onOpenSourcePicker = { showSourcePicker = true },
         )
         else -> {
             val base = proxyBase ?: return
@@ -457,17 +506,20 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
                 devLocalBff = devLocalBff,
                 onOpenAlbum = openAlbum,
                 onOpenNowPlaying = { showNowPlaying = true },
+                onOpenSourcePicker = { showSourcePicker = true },
             )
         }
     }
 }
 
 @Composable
-private fun MCloudTopBar(
+internal fun MCloudTopBar(
     statusText: String,
     statusOk: Boolean,
     onSettings: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
+    sourceLabel: String? = null,
+    onSource: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -481,10 +533,22 @@ private fun MCloudTopBar(
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Warm)
             }
         } else {
-            Icon(Icons.Rounded.Cloud, contentDescription = null, tint = Accent, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("mcloud", color = Warm, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp)
-            Text(".music", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Row(
+                modifier = (if (onSource != null) Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onSource).padding(end = 6.dp) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrandMark(modifier = Modifier.size(30.dp))
+                Spacer(Modifier.width(9.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("mcloud", color = Warm, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp)
+                        Text(".music", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                    if (sourceLabel != null) {
+                        Text(sourceLabel, color = Accent.copy(alpha = 0.92f), fontSize = 8.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+            }
         }
         Spacer(Modifier.weight(1f))
         StatusPill(statusText, statusOk)
@@ -497,7 +561,7 @@ private fun MCloudTopBar(
 }
 
 @Composable
-private fun StatusPill(text: String, ok: Boolean) {
+internal fun StatusPill(text: String, ok: Boolean) {
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = InkSurface,
@@ -520,7 +584,7 @@ private fun StatusPill(text: String, ok: Boolean) {
 }
 
 @Composable
-private fun ErrorCard(message: String) {
+internal fun ErrorCard(message: String) {
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = Bad.copy(alpha = 0.1f),
@@ -632,11 +696,19 @@ private fun SetupScreen(
     busy: Boolean,
     error: String?,
     onStart: () -> Unit,
+    onOpenSourcePicker: () -> Unit,
 ) {
     Scaffold(
         containerColor = Ink,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { MCloudTopBar(statusText, statusOk) },
+        topBar = {
+            MCloudTopBar(
+                statusText = statusText,
+                statusOk = statusOk,
+                sourceLabel = "来源 · 私有库 ⇄",
+                onSource = onOpenSourcePicker,
+            )
+        },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -687,6 +759,16 @@ private fun SetupScreen(
             item {
                 Text("首次加入会在 Tailscale 管理台注册一个名为节点名称的设备。建议使用短期 auth key，并在不需要时撤销该设备。", color = Muted, fontSize = 11.sp, lineHeight = 18.sp)
             }
+            item {
+                OutlinedButton(
+                    onClick = onOpenSourcePicker,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Accent.copy(alpha = 0.35f)),
+                ) {
+                    Text("也可以：直接用夸克网盘听歌", color = Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
         }
     }
 }
@@ -714,11 +796,20 @@ private fun LibraryScreen(
     devLocalBff: Boolean,
     onOpenAlbum: (Album) -> Unit,
     onOpenNowPlaying: () -> Unit,
+    onOpenSourcePicker: () -> Unit,
 ) {
     Scaffold(
         containerColor = Ink,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { MCloudTopBar(statusText, statusOk, onSettings = onSettings) },
+        topBar = {
+            MCloudTopBar(
+                statusText = statusText,
+                statusOk = statusOk,
+                onSettings = onSettings,
+                sourceLabel = "来源 · 私有库 ⇄",
+                onSource = onOpenSourcePicker,
+            )
+        },
         bottomBar = {
             if (playerState.title != null) {
                 MiniPlayer(state = playerState, onToggle = onTogglePlay, onOpen = onOpenNowPlaying)
@@ -912,7 +1003,7 @@ private fun StatCard(label: String, value: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SectionTitle(eyebrow: String, title: String) {
+internal fun SectionTitle(eyebrow: String, title: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(eyebrow, color = Accent, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold)
         Text(title, color = Warm, fontFamily = FontFamily.Serif, fontSize = 28.sp, fontWeight = FontWeight.Medium)
@@ -1000,7 +1091,7 @@ private fun TrackRow(song: Song, baseUrl: String, active: Boolean, onClick: () -
 }
 
 @Composable
-private fun MiniPlayer(state: PlayerSnapshot, onToggle: () -> Unit, onOpen: () -> Unit) {
+internal fun MiniPlayer(state: PlayerSnapshot, onToggle: () -> Unit, onOpen: () -> Unit) {
     val fraction = if (state.duration > 0L) (state.currentTime.toFloat() / state.duration.toFloat()).coerceIn(0f, 1f) else 0f
     Surface(
         color = Color(0xF015151A),
@@ -1015,14 +1106,12 @@ private fun MiniPlayer(state: PlayerSnapshot, onToggle: () -> Unit, onOpen: () -
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (state.artworkUrl != null) {
-                    AsyncImage(
-                        model = state.artworkUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(InkRaised),
-                    )
-                }
+                Artwork(
+                    model = state.artworkUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(state.title.orEmpty(), color = Warm, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1074,7 +1163,7 @@ private fun AlbumCard(album: Album, baseUrl: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LoadingScreen(message: String) {
+internal fun LoadingScreen(message: String) {
     Box(
         modifier = Modifier.fillMaxSize().background(Ink).statusBarsPadding(),
         contentAlignment = Alignment.Center,
@@ -1154,6 +1243,7 @@ private fun AlbumDetailScreen(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun NowPlayingScreen(
     baseUrl: String,
     state: PlayerSnapshot,
@@ -1164,19 +1254,25 @@ private fun NowPlayingScreen(
     onSeek: (Long) -> Unit,
 ) {
     BackHandler(onBack = onClose)
+    val context = LocalContext.current
     var lyrics by remember { mutableStateOf<LyricsData?>(null) }
     var lyricsLoading by remember { mutableStateOf(false) }
     var lyricsError by remember { mutableStateOf<String?>(null) }
     val songId = state.mediaId
-    LaunchedEffect(songId) {
+    LaunchedEffect(songId, state.source, state.lyricsFid) {
         lyrics = null
         lyricsError = null
         if (songId == null) return@LaunchedEffect
         lyricsLoading = true
-        val result = withContext(Dispatchers.IO) { runCatching { MCloudApi.lyrics(baseUrl, songId) } }
-        lyrics = result.getOrNull()
-        lyricsError = result.exceptionOrNull()?.message
-        lyricsLoading = false
+        try {
+            lyrics = LyricsRepository.load(state, baseUrl, context)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            lyricsError = error.message?.takeIf { it.isNotBlank() } ?: "歌词读取失败"
+        } finally {
+            lyricsLoading = false
+        }
     }
     val lines = lyrics?.lines.orEmpty()
     var currentLine = -1
@@ -1187,108 +1283,266 @@ private fun NowPlayingScreen(
         }
     }
     val listState = rememberLazyListState()
-    LaunchedEffect(currentLine, lyrics?.synced) {
+    LaunchedEffect(currentLine, lyrics?.synced, lines.size) {
         if (currentLine >= 0 && lyrics?.synced == true && lines.isNotEmpty()) {
-            listState.animateScrollToItem(maxOf(0, currentLine - 2))
+            listState.animateScrollToItem(currentLine)
         }
     }
     val durationSeconds = maxOf(state.duration / 1000f, 1f)
-    Scaffold(
-        containerColor = Ink,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { MCloudTopBar("正在播放", true, onBack = onClose) },
-    ) { padding ->
+    val hasLyrics = lines.isNotEmpty()
+    Box(modifier = Modifier.fillMaxSize().background(Ink)) {
+        // When lyrics are shown, the cover becomes the room: blurred, scaled
+        // and dimmed with a warm ink scrim so the current line stays readable.
+        if (state.artworkUrl != null) {
+            Artwork(
+                model = state.artworkUrl,
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(1.22f)
+                    .blur(if (Build.VERSION.SDK_INT >= 31) 34.dp else 0.dp),
+                shape = RoundedCornerShape(0.dp),
+            )
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize().background(
+                    Brush.radialGradient(listOf(Color(0xFF3B2418), Ink)),
+                ),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Ink.copy(alpha = 0.30f),
+                        0.35f to Ink.copy(alpha = 0.58f),
+                        0.72f to Ink.copy(alpha = 0.88f),
+                        1f to Ink.copy(alpha = 0.98f),
+                    ),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.radialGradient(listOf(Accent.copy(alpha = 0.10f), Color.Transparent))),
+        )
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp),
         ) {
-            if (state.artworkUrl != null) {
-                AsyncImage(
+            Row(
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onClose, modifier = Modifier.offset(x = (-8).dp)) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Warm)
+                }
+                Text("NOW PLAYING", color = Warm.copy(alpha = 0.64f), fontSize = 9.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.Black.copy(alpha = 0.26f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                ) {
+                    Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(if (state.source == SOURCE_QUARK) Accent else Good))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (state.source == SOURCE_QUARK) "夸克网盘 · 直连" else "私有曲库 · Navidrome",
+                            color = Warm.copy(alpha = 0.82f),
+                            fontSize = 9.sp,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(
                     model = state.artworkUrl,
                     contentDescription = "${state.title.orEmpty()} 封面",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(190.dp).clip(RoundedCornerShape(24.dp)).background(InkRaised),
+                    modifier = Modifier.size(66.dp).shadow(16.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black, spotColor = Color.Black),
+                    shape = RoundedCornerShape(18.dp),
                 )
-            } else {
-                Box(modifier = Modifier.size(190.dp).clip(RoundedCornerShape(24.dp)).background(InkRaised))
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                state.title.orEmpty(),
-                color = Warm,
-                fontFamily = FontFamily.Serif,
-                fontSize = 28.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(state.artist.orEmpty(), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Slider(
-                value = (state.currentTime / 1000f).coerceIn(0f, durationSeconds),
-                onValueChange = { onSeek((it * 1000L).toLong()) },
-                valueRange = 0f..durationSeconds,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatDuration((state.currentTime / 1000L).toInt()), color = Muted, fontSize = 10.sp)
-                Text(formatDuration((state.duration / 1000L).toInt()), color = Muted, fontSize = 10.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                IconButton(onClick = onPrevious) {
-                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", tint = Warm, modifier = Modifier.size(32.dp))
-                }
-                IconButton(
-                    onClick = onToggle,
-                    modifier = Modifier.size(58.dp).clip(CircleShape).background(Accent),
-                ) {
-                    if (state.buffering) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color(0xFF1B1208), strokeWidth = 2.dp)
-                    } else {
-                        Icon(
-                            if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (state.isPlaying) "暂停" else "播放",
-                            tint = Color(0xFF1B1208),
-                            modifier = Modifier.size(30.dp),
-                        )
-                    }
-                }
-                IconButton(onClick = onNext) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", tint = Warm, modifier = Modifier.size(32.dp))
+                Spacer(Modifier.width(15.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        state.title.orEmpty(),
+                        color = Warm,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 24.sp,
+                        lineHeight = 29.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        listOfNotNull(state.artist?.takeIf { it.isNotBlank() }, state.album?.takeIf { it.isNotBlank() })
+                            .joinToString(" · ").ifBlank { "未知艺术家" },
+                        color = Warm.copy(alpha = 0.62f),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            if (state.error != null) ErrorCard(state.error)
             Spacer(Modifier.height(8.dp))
-            Text("LYRICS · 歌词", color = Accent, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold)
-            when {
-                lyricsLoading -> Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Accent, strokeWidth = 2.dp)
-                }
-                lyricsError != null -> Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) {
-                    ErrorCard("歌词加载失败：$lyricsError")
-                }
-                lines.isEmpty() -> Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text("这首歌暂无歌词", color = Muted, fontSize = 13.sp)
-                }
-                else -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentPadding = PaddingValues(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    itemsIndexed(lines, key = { index, line -> "lyric-$index-${line.startMs}" }) { index, line ->
-                        val active = index == currentLine
-                        Text(
-                            line.text,
-                            color = if (active) Accent else Warm.copy(alpha = if (lyrics?.synced == true) 0.58f else 0.88f),
-                            fontSize = if (active) 18.sp else 15.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 22.sp,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                when {
+                    lyricsLoading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Accent, strokeWidth = 2.dp)
+                    }
+                    lyricsError != null -> Column(
+                        modifier = Modifier.fillMaxSize().padding(top = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Artwork(
+                            model = state.artworkUrl,
+                            contentDescription = null,
+                            modifier = Modifier.size(210.dp).shadow(24.dp, RoundedCornerShape(28.dp), ambientColor = Color.Black, spotColor = Color.Black),
+                            shape = RoundedCornerShape(28.dp),
                         )
+                        ErrorCard("歌词加载失败：$lyricsError")
+                    }
+                    !hasLyrics -> Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Artwork(
+                            model = state.artworkUrl,
+                            contentDescription = "${state.title.orEmpty()} 封面",
+                            modifier = Modifier.size(220.dp).shadow(28.dp, RoundedCornerShape(30.dp), ambientColor = Color.Black, spotColor = Color.Black),
+                            shape = RoundedCornerShape(30.dp),
+                        )
+                        Spacer(Modifier.height(22.dp))
+                        Text("这首歌暂无歌词", color = Warm.copy(alpha = 0.72f), fontSize = 13.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text("封面来自专辑目录；可在「来源」切换曲库", color = Muted.copy(alpha = 0.8f), fontSize = 10.sp)
+                    }
+                    else -> LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 118.dp, bottom = 168.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        itemsIndexed(lines, key = { index, line -> "lyric-$index-${line.startMs}" }) { index, line ->
+                            val synced = lyrics?.synced == true
+                            val active = synced && index == currentLine
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = if (active) 7.dp else 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                if (active) {
+                                    Box(modifier = Modifier.width(24.dp).height(2.dp).clip(RoundedCornerShape(999.dp)).background(Accent))
+                                    Spacer(Modifier.height(9.dp))
+                                }
+                                Text(
+                                    line.text,
+                                    color = when {
+                                        active -> Color(0xFFFFF2DE)
+                                        synced -> Warm.copy(alpha = 0.42f)
+                                        else -> Warm.copy(alpha = 0.86f)
+                                    },
+                                    fontSize = if (active) 21.sp else if (synced) 15.sp else 17.sp,
+                                    lineHeight = if (active) 29.sp else 24.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
+            if (state.error != null) {
+                ErrorCard(state.error)
+                Spacer(Modifier.height(8.dp))
+            }
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = Ink.copy(alpha = 0.56f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.11f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Slider(
+                        value = (state.currentTime / 1000f).coerceIn(0f, durationSeconds),
+                        onValueChange = { onSeek((it * 1000L).toLong()) },
+                        valueRange = 0f..durationSeconds,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = Accent,
+                            activeTrackColor = Accent,
+                            inactiveTrackColor = Warm.copy(alpha = 0.16f),
+                        ),
+                        thumb = {
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(Accent),
+                            )
+                        },
+                        track = { sliderState ->
+                            val fraction = (sliderState.value / durationSeconds).coerceIn(0f, 1f)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Warm.copy(alpha = 0.16f)),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fraction)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Brush.horizontalGradient(listOf(Accent, Color(0xFFE8674F)))),
+                                )
+                            }
+                        },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(formatDuration((state.currentTime / 1000L).toInt()), color = Warm.copy(alpha = 0.62f), fontSize = 10.sp)
+                        Text(formatDuration((state.duration / 1000L).toInt()), color = Warm.copy(alpha = 0.62f), fontSize = 10.sp)
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
+                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", tint = Warm, modifier = Modifier.size(32.dp))
+                        }
+                        Spacer(Modifier.width(22.dp))
+                        IconButton(
+                            onClick = onToggle,
+                            modifier = Modifier.size(60.dp).clip(CircleShape).background(Accent),
+                        ) {
+                            if (state.buffering) {
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color(0xFF1B1208), strokeWidth = 2.dp)
+                            } else {
+                                Icon(
+                                    if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (state.isPlaying) "暂停" else "播放",
+                                    tint = Color(0xFF1B1208),
+                                    modifier = Modifier.size(31.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(22.dp))
+                        IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
+                            Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", tint = Warm, modifier = Modifier.size(32.dp))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -1399,7 +1653,7 @@ private fun SettingsScreen(
     }
 }
 
-private fun formatDuration(seconds: Int): String {
+internal fun formatDuration(seconds: Int): String {
     if (seconds <= 0) return "0:00"
     val minutes = seconds / 60
     return String.format(Locale.US, "%d:%02d", minutes, seconds % 60)

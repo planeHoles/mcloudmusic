@@ -24,6 +24,10 @@ data class PlayerSnapshot(
     val mediaId: String? = null,
     val error: String? = null,
     val connectionError: String? = null,
+    val source: String = SOURCE_NAVIDROME,
+    val album: String? = null,
+    val coverFid: String? = null,
+    val lyricsFid: String? = null,
 )
 
 /**
@@ -34,6 +38,7 @@ class PlayerConnection(private val context: Context) {
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var pendingPlay: Triple<List<Song>, Int, String>? = null
+    private var knownSongs: Map<String, Song> = emptyMap()
     private var lastError: String? = null
     private var lastConnectionError: String? = null
     var onUpdate: ((PlayerSnapshot) -> Unit)? = null
@@ -107,22 +112,31 @@ class PlayerConnection(private val context: Context) {
             return
         }
         val items = songs.map { song ->
+            val isQuark = song.source == SOURCE_QUARK
             val metadata = MediaMetadata.Builder()
                 .setTitle(song.title)
                 .setArtist(song.artist)
                 .setAlbumTitle(song.album)
                 .apply {
-                    MCloudApi.coverUrl(baseUrl, song.coverArt, 600)?.let {
+                    val artwork = if (isQuark) {
+                        QuarkAssets.cachedCoverFile(context, song.coverFid)?.let { Uri.fromFile(it).toString() }
+                    } else {
+                        MCloudApi.coverUrl(baseUrl, song.coverArt, 600)
+                    }
+                    artwork?.let {
                         setArtworkUri(Uri.parse(it))
                     }
                 }
                 .build()
             MediaItem.Builder()
                 .setMediaId(song.id)
-                .setUri(MCloudApi.streamUrl(baseUrl, song.id))
+                .setUri(
+                    if (isQuark) "quark:///${Uri.encode(song.id)}" else MCloudApi.streamUrl(baseUrl, song.id),
+                )
                 .setMediaMetadata(metadata)
                 .build()
         }
+        knownSongs = songs.associateBy { it.id }
         active.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), 0L)
         active.prepare()
         active.play()
@@ -154,18 +168,26 @@ class PlayerConnection(private val context: Context) {
 
     private fun snapshotOf(player: Player): PlayerSnapshot {
         val metadata = player.currentMediaItem?.mediaMetadata
+        val song = knownSongs[player.currentMediaItem?.mediaId]
+        val artwork = metadata?.artworkUri?.toString()?.takeIf { it.isNotBlank() }
+            ?: song?.takeIf { it.source == SOURCE_QUARK }
+                ?.coverFid?.takeIf { it.isNotBlank() }?.let { "quark-cover://$it" }
         return PlayerSnapshot(
             connected = true,
             isPlaying = player.isPlaying,
             title = metadata?.title?.toString(),
             artist = metadata?.artist?.toString(),
-            artworkUrl = metadata?.artworkUri?.toString(),
+            artworkUrl = artwork,
             currentTime = player.currentPosition.coerceAtLeast(0L),
             duration = player.duration.takeIf { it > 0L } ?: 0L,
             buffering = player.playbackState == Player.STATE_BUFFERING,
             mediaId = player.currentMediaItem?.mediaId,
             error = lastError,
             connectionError = lastConnectionError,
+            source = song?.source ?: SOURCE_NAVIDROME,
+            album = metadata?.albumTitle?.toString() ?: song?.album,
+            coverFid = song?.coverFid,
+            lyricsFid = song?.lyricsFid,
         )
     }
 }

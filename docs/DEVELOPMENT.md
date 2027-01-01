@@ -248,11 +248,11 @@ cd android
 
 ```bash
 go test ./...                              # android/tailnet：3 项通过
-./gradlew :app:testDebugUnitTest           # Android JVM：4 项通过
+./gradlew :app:testDebugUnitTest           # Android JVM：17 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.3.0，versionCode 6，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
+APK 审计：`com.mcloudmusic.app`，versionName 0.4.0，versionCode 7，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
 
 ### 8.3 模拟器实测
 
@@ -269,9 +269,38 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.3.0，versionCode 6，minSdk 
 - **模拟器播放仪器测试**：`./gradlew :app:connectedDebugAndroidTest` 在 Android 16 arm64 模拟器上 1/1 通过。测试使用真实 `PlaybackService`、`MediaController`、ExoPlayer 播放本机 HTTP WAV（含 Range），断言 `isPlaying=true` 且位置前进；Go 单测同时覆盖反向代理 Range 透传。结论：Media3 播放栈本身正常；仍需用有效 Auth Key 在模拟器/真机验证 tsnet + Mac mini 真实 FLAC 的完整链路。
 - **模拟器真实 BFF/FLAC 直连验证（v0.2.4 debug harness）**：`adb reverse tcp:4580 tcp:4580` + `am start ... --ez dev_local_bff true`，真实曲库加载成功；点「播放整张」后 `dumpsys media_session` 为 `PLAYING`，position≈3s、buffered≈53s，logcat 无 ExoPlayer/HTTP 错误。临时 Go live test 对真实 BFF 的 `/api/health`、`/api/home`、`/api/stream`（Range 64KB FLAC）透传通过。该验证不依赖手机与 Auth Key，可作为后续快速回归基线；tsnet 最终一跳仍需真机/有效 key 验证。
 - **v0.3.0 专辑与歌词实测**：模拟器真实 BFF 下点击「最近入云」专辑进入详情、点歌播放成功；点迷你播放器进入「正在播放」，BFF `/api/lyrics/:id` 返回 27 行同步歌词，界面显示并高亮当前行；系统返回键回到首页。新增 BFF 单测覆盖结构化/纯文本歌词解析，总计 11/11 通过；Android JVM 单测 5/5 通过。
+- **v0.4.0 双来源与夸克直连实测**：见下方 8.5。
 
-### 8.4 仍待验证/实现
+### 8.5 v0.4.0：夸克网盘直连、歌词页与图标
+
+**架构**
+
+- 新增第二套曲库来源「夸克网盘直连」，保留原有内嵌 Tailscale / Navidrome 来源；顶部品牌区来源标签进入「曲库来源」页切换，两套来源共用 Media3 播放服务但使用各自的 URI。
+- `QuarkClient`（参考 Tingyu MIT 实现适配）：`GET /1/clouddrive/file/sort` 分页、`POST /1/clouddrive/file/download` 解析直链、统一 Cookie/Referer/UA、`Set-Cookie` 合并。实测发现下载响应会轮换 `__puus`，若只用旧 Cookie 访问 CDN 会得到 HTTP 412；现已在每次响应后合并轮换 Cookie，更新内存并回写 AES-256-GCM 加密存储，直链请求使用同一轮换后的 Cookie。
+- `QuarkScanner`：广度优先、6 路并发、逐目录分页取全；根据 `file_type` 数字/字符串、`dir`、`format_type=="dir"` 联合判断文件夹，不按文件名字符集过滤。同一专辑目录里的封面图与同名 `.lrc` 直接绑定到音频，写入 `Song.coverFid` / `lyricsFid`。
+- 本地索引：`QuarkLibraryController` 把元数据写入 `filesDir/quark-index.json`（不含 Cookie、直链）；启动先读缓存，超过 6 小时或不完整时后台重扫；扫描与缓存加载由 Application 级单例管理，离开页面不中断。
+- 播放：`PlayerConnection` 为夸克曲目设置 `quark:///<fid>`；`QuarkPlaybackFactory` 在 ExoPlayer loader 线程懒解析直链，只给该请求加 Cookie/Referer/UA（不污染 Navidrome/BFF 或其他网络请求），遇 401/403/412 清缓存并刷新重试一次。`PlayerConnection` 保留当前队列的 `Song` 映射，供 UI 读取封面/歌词 FID。
+- 封面与歌词：`QuarkAssets` 在可见时按需下载 `cover.jpg` / `.lrc` 并按 FID 缓存；`LrcParser` 支持 `[mm:ss]`、`[mm:ss.xx]`、`[mm:ss.xxx]`、一行多时间戳、`[offset]` 与纯文本回退；没有本地 `.lrc` 时调用 LRCLIB 搜索匹配。无封面时使用唱片风格占位图。
+- 新「正在播放」布局：封面放大、缩放并高斯模糊为全屏背景，叠加四段深墨竖向渐变与暖色径向光保证对比度；顶部为紧凑封面+标题+来源胶囊；歌词区当前行白色加粗 21sp + 琥珀色短线，非当前行 42% 透明度，随播放自动滚动到居中位置；底部为半透明圆角控制栏 + 自绘圆形滑块和渐隐轨道。无歌词时显示大封面与空状态。
+- 图标：新自适应图标为深墨渐变底 + 暖橙/珊瑚渐变唱片（纹路、中心轴、柔光与高光弧），并提供 Android 13 主题图标 monochrome 层；App 内顶部同款 `BrandMark` 由 Canvas 绘制。
+
+**验证**
+
+- Android JVM 单测 17/17 通过（新增 `QuarkModelsTest` 8 项、`LrcParserTest` 4 项；原 `ModelsTest` 5 项）。
+- 真实夸克 `/music` 目录：选择器根目录可见 `music`；进入 `/music` 分页 8 页返回 746 个歌手目录；全量扫描完成：2289 个目录、1835 首歌曲、1433 张专辑、0 个失败目录；1433 张专辑中 1410 张有目录内封面，1835 首中 1831 首有目录内 `.lrc`。
+- 模拟器真实播放：`MediaSession` 状态 `PLAYING`，position≈34s，buffered≈87s，无 ExoPlayer/HTTP 错误；「正在播放」加载并高亮真实 `.lrc` 同步歌词；通知栏封面无异常；音乐继续播放时切换来源页不中断。
+- 安全：`shared_prefs/mcloud_secrets.xml` 存在 `quark_cookie_v1` 密文项，未出现 Cookie 明文；调试注入参数仅存在于 debug 分支并在保存后从 Intent 移除。
+- 截图保存在本机 `artifacts/android/`（已 `.gitignore`，不进入仓库）：`v040-quark-folder-picker.png`、`v040-quark-music-folder.png`、`v040-quark-library.png`、`v040-quark-album.png`、`v040-quark-miniplayer.png`、`v040-now-playing-lyrics.png`、`v040-source-picker.png`、`v040-app-drawer.png` / `v040-icon.png`。
+
+**尚未覆盖**
+
+- 模拟器端到端验收通过 debug 版真实 Cookie 注入完成；WebView 扫码/短信登录与粘贴 Cookie 校验 UI 已编译并进入 APK，但未在模拟器完成真实扫码。真机首次使用仍需用户走网页登录或粘贴 Cookie。
+- 夸克接口为消费者非官方接口；Cookie 过期、轮换频率、限流/风控与直链 401/403/412 的长时自动刷新尚未做长时间自动化；当前网络下首扫约 1 分钟，后续启动读缓存秒开。
+- 仍无在线封面补全（缺失封面用占位图）；PWA 图标未随本次 Android 图标一起更换（本次只改 Android 启动图标与 App 内品牌标记）。
+
+### 8.6 仍待验证/实现
 
 - 用有效 Auth Key 完成 `tsnet.Up()`，验证从设备访问 Mac mini BFF 的 `/api/health` 与 `/api/stream`。
 - 真实音频播放、Media3 前台服务通知、锁屏控制、不同 ROM 的省电/后台保活。
+- 夸克直连真机验收：WebView 登录/粘贴 Cookie、真实账号扫码、长时播放续链、不同网络环境下的 Cookie 轮换与风控表现。
 - iOS：需要完整 Xcode 与签名/Network Extension 权限；`libtailscale` 有 iOS 构建支持，但 App Store 审核、VPN 权限与后台播放需单独评估。
