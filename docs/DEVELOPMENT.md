@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.13.1，versionCode 25，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.20 MB（9,204,410 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
+APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.14.0，versionCode 26，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.20 MB（9,204,406 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
 
 ### 8.3 模拟器实测
 
@@ -412,3 +412,12 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.13
 - 修改：`QuarkClient.fetchPrefix`（有界 Range 取前缀，512 KiB 起按 ID3 头大小补取至 4 MiB，Cookie 轮转/401/403/412 重试）；`QuarkModels.buildQuarkTracks` 优先使用文件名解析出的歌手/标题；`Branding.kt` 的 `Artwork` 支持 `quark-tag-cover:` 虚拟封面；`PlayerConnection`/`QuarkScreens`/`NowPlayingScreen` 用内嵌 APIC 封面与 ID3 标题/歌手/专辑；`LyricsRepository` 增加 ID3 USLT 与多候选 LRCLIB 查询（标签→扫描元数据→交换→旧标题拆分→仅标题，LRCLIB 单次 8s 超时，网络异常立即停止候选）；`QuarkLibraryController.logout` 清理嵌入缓存。
 - 验证：JVM 42/42；debug 和最终 R8 Release 都在模拟器（emulator-5554）真实夸克网盘验证：U盘文件夹 3066 首/20 专辑，专辑卡与歌曲行显示内嵌封面；播放《嘴巴嘟嘟》显示标题/歌手/专辑「嘴巴嘟嘟 / 刘子璇 · 律动车载音乐」、内嵌封面模糊背景、LRCLIB 同步歌词 33 行；无 FATAL/PlaybackException。曾观察到一次 release 标签/歌词加载异常（封面缓存已存在、LRCLIB 慢/超时）；通过增加 8s 单次超时、网络错误停止候选、清除临时诊断日志并重装最终 Release 后复验通过。验证结束 force-stop，无播放。
 - 最终 Release v0.13.1 / versionCode 25（含并行合入的听歌识曲功能）：9,204,410 字节（约 9.20 MB），SHA-256 `21d24be7e79f5c2b5a2a7e0e6d25d9660c37b2dbdf821202f63c43681172da46`；截图：`artifacts/android/v013-udisk-folder-detail.png`、`v013-release-udisk-nowplaying.png`。
+
+
+## v0.14.0 U盘合集封面/歌词覆盖率修复
+
+- 用户反馈 v0.13.1 后「U盘车载专用 3068 首 24G」大部分仍无歌词和封面。重新抽样 20 个子目录各 1 首 MP3：20/20 带 ID3v2.3 APIC 封面（约 100KB），部分 `TIT2/TPE1` 为空帧，需文件名/标签兜底；文件名有 `6 带泪的鱼 - 透明`、`阿涵-过客（Dj-Raycus-2018_Mix）`、`爱--雷婷`、`001_ANU-FLY-飞【不改音响…】`、`Two-Steps-From-Hell-Star-Sky【…】` 等。
+- 根因：`QuarkEmbeddedAssets.tags` 没有并发上限，打开合集时多张专辑卡/可见歌曲行同时触发 `file/download` + Range 读取，易触发限流/超时，且失败被写入永久 `failedTags`；旧文件名解析只认空格 `" - "`；歌词只有 LRCLIB，中文曲库覆盖有限且宽松匹配易串歌。
+- 修复：`QuarkEmbeddedAssets` 用 `Semaphore(3)`、160KiB 初始前缀、失败退避重试 3 次并去掉永久失败；`Id3Tag.splitArtistAndTitle` 增加无空格单连字符/双连字符、括号外判断和 CJK 前置曲目号清理；`LyricsRepository` 新增网易云搜索/歌词 API 并置于 LRCLIB 之前，清洗 Live/Remix/音质噪声，规范化歌名必须相等且歌手必须匹配（标题-only 只在歌手不可靠时使用），网络/超时快速回退。
+- 验证：清空 tag 封面缓存后打开 U盘合集并横扫专辑架，`tag-*.img` 缓存数 6→9→11→14→16→18→20，全部 20 个分类封面成功加载；debug 与最终 Release 播放《一千零一个愿望》显示 ID3 标题/歌手/专辑、内嵌封面与网易云歌词（52 行，source=netease）。注意 `Brian、Higher`、`透明（带泪的鱼）` 等源库无可信匹配，不会显示错误歌词；DJ 混音、纯音乐、有声节目等本无歌词，显示暂无歌词。截图：`artifacts/android/v014-release-netease-nowplaying.png`。
+- JVM 单测 44/44；Release v0.14.0 / versionCode 26：9,204,406 字节，SHA-256 `d619cda9cc470c761af33f5269e592496fe375841fa5cbedfbae76e29d7bcde7`。

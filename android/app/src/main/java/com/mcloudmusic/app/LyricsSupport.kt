@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -64,9 +65,11 @@ object LrcParser {
     }
 }
 
-/** Lyrics resolver: folder-local `.lrc` / embedded ID3 USLT → LRCLIB. */
+/** Lyrics resolver: folder-local `.lrc` / embedded ID3 USLT → LRCLIB → NetEase. */
 object LyricsRepository {
-    private const val LRCLIB_USER_AGENT = "QuarkMedia/0.13.0 (https://github.com/planeHoles/mcloudmusic)"
+    private const val LRCLIB_USER_AGENT = "QuarkMedia/0.14.0 (https://github.com/planeHoles/mcloudmusic)"
+    private const val NETEASE_MOBILE_UA =
+        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
     internal data class LyricQuery(val title: String, val artist: String, val album: String)
 
@@ -97,7 +100,29 @@ object LyricsRepository {
         val artist = snapshot.artist.orEmpty().trim()
         val album = snapshot.album.orEmpty().trim()
         val durationSec = (snapshot.duration / 1000L).toInt()
-        for (query in buildLyricQueries(title, artist, album, embedded)) {
+        val queries = buildLyricQueries(title, artist, album, embedded)
+
+        // 1) NetEase Cloud Music lyrics first: its Chinese catalogue covers
+        // most popular/live/cover songs and the search+lyric endpoints answer
+        // quickly in mainland China. Only public unauthenticated read
+        // endpoints are used; HTTP-200 no-match returns null and the next
+        // candidate/provider is tried.
+        for (query in queries.take(8)) {
+            val online = try {
+                withContext(Dispatchers.IO) {
+                    searchNetease(query.title, query.artist, durationSec)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                break
+            }
+            if (online != null && online.lines.isNotEmpty()) return online
+        }
+
+        // 2) LRCLIB — open, community-maintained lyrics database; this is
+        // also the fallback for users whose network cannot reach NetEase.
+        for (query in queries.take(10)) {
             val online = try {
                 withContext(Dispatchers.IO) {
                     searchLrcLib(query.title, query.artist, durationSec)
@@ -105,8 +130,6 @@ object LyricsRepository {
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Throwable) {
-                // A network outage/timeout will usually affect every query;
-                // stop here instead of waiting through all fallback candidates.
                 break
             }
             if (online != null && online.lines.isNotEmpty()) return online
@@ -114,10 +137,36 @@ object LyricsRepository {
         return local ?: emptyLyrics()
     }
 
+    /** Removes track numbers, bracketed version labels and common car-USB
+     *  noise from a title before using it as a search query. */
+    internal fun cleanTrackTitle(raw: String): String {
+        var value = raw.trim()
+        value = value.replaceFirst(Regex("""^\d{1,3}\s*[.．、\-_]\s*"""), "").trim()
+        value = value.replace(Regex("""[（(【\[].*?[）)】\]]"""), " ").trim()
+        value = value.replace(Regex("""\s*[-_]\s*Muse\d*\s*$""", RegexOption.IGNORE_CASE), "").trim()
+        value = value.replace(Regex("""\s+"""), " ").trim()
+        return value.ifEmpty { raw.trim() }
+    }
+
+    internal fun cleanArtist(raw: String): String {
+        var value = raw.trim()
+        val match = Regex("""^(\d{1,3})\s+(\S.*)$""").matchEntire(value)
+        if (match != null) {
+            val rest = match.groupValues[2]
+            val first = rest.firstOrNull()?.code ?: 0
+            if (first > 0x2E80) value = rest
+        }
+        value = value.replace(Regex("""[（(【\[].*?[）)】\]]"""), " ").trim()
+        return value.replace(Regex("""\s+"""), " ").trim().ifEmpty { raw.trim() }
+    }
+
     /**
-     * Builds LRCLIB queries from embedded ID3 tags, scanner metadata and
-     * filename "A - B" fallbacks. The swapped query handles files tagged with
-     * artist/title in reverse order (common among car-USB compilations).
+     * Builds lyric search queries from embedded ID3 tags, scanner metadata,
+     * filename "A - B" fallbacks and cleaned title variants. Swapped queries
+     * handle files tagged with artist/title in reverse order. Title-only
+     * queries are only emitted when the artist looks like a folder/category
+     * label, since searching a popular title without an artist often returns
+     * lyrics for a different song with the same name.
      */
     internal fun buildLyricQueries(
         title: String,
@@ -135,20 +184,62 @@ object LyricsRepository {
             val key = Triple(t.lowercase(), a.lowercase(), al.lowercase())
             if (seen.add(key)) result.add(LyricQuery(t, a, al))
         }
-        embedded?.let { add(it.title, it.artist, it.album) }
-        add(title, artist, album)
-        if (artist.isNotBlank()) add(artist, title, album)
-        val parsed = splitArtistAndTitle("$title.mp3")
-        if (parsed != null) {
-            add(parsed.second, parsed.first, album)
-            add(parsed.first, parsed.second, album)
+        fun addPair(rawTitle: String?, rawArtist: String?, rawAlbum: String?) {
+            val tt = rawTitle?.trim().orEmpty()
+            if (tt.isEmpty()) return
+            val aa = rawArtist?.trim().orEmpty()
+            val alb = rawAlbum?.trim().orEmpty()
+            val ct = cleanTrackTitle(tt)
+            val ca = cleanArtist(aa)
+            add(tt, aa, alb)
+            if (ct != tt) add(ct, aa, alb)
+            if (aa.isNotBlank()) {
+                add(aa, tt, alb)
+                if (ct != tt) add(aa, ct, alb)
+                if (ca != aa && ca.isNotBlank()) {
+                    add(tt, ca, alb)
+                    if (ct != tt) add(ct, ca, alb)
+                    add(ca, tt, alb)
+                    if (ct != tt) add(ca, ct, alb)
+                }
+            }
+            val parsed = splitArtistAndTitle("$tt.mp3")
+            if (parsed != null) {
+                val pt = cleanTrackTitle(parsed.second)
+                val pa = cleanArtist(parsed.first)
+                add(parsed.second, parsed.first, alb)
+                add(parsed.first, parsed.second, alb)
+                add(pt, pa, alb)
+                add(pa, pt, alb)
+            }
+            val unreliableArtist = aa.isBlank() ||
+                normalizeForMatch(aa) == normalizeForMatch(alb) ||
+                normalizeForMatch(aa) == normalizeForMatch(tt)
+            if (unreliableArtist) {
+                add(tt, "", alb)
+                if (ct != tt) add(ct, "", alb)
+            }
         }
-        // Last resort: search by title only when the artist is noisy/unknown.
-        add(title, "", album)
-        return result.take(6)
+        embedded?.let { addPair(it.title, it.artist, it.album) }
+        addPair(title, artist, album)
+        return result.take(12)
     }
 
     private fun emptyLyrics(): LyricsData = LyricsData(synced = false, lines = emptyList(), source = "none")
+
+    private fun titlesMatch(wantedTitle: String, candidateTitle: String): Boolean {
+        val wanted = normalizeForMatch(cleanTrackTitle(wantedTitle))
+        val candidate = normalizeForMatch(cleanTrackTitle(candidateTitle))
+        return wanted.isNotEmpty() && wanted == candidate
+    }
+
+    private fun artistsMatch(wantedArtist: String, candidateArtist: String): Boolean {
+        val wanted = normalizeForMatch(cleanArtist(wantedArtist)).replace('和', '与')
+        if (wanted.isEmpty()) return true
+        val candidate = normalizeForMatch(cleanArtist(candidateArtist)).replace('和', '与')
+        if (candidate.isEmpty()) return false
+        return candidate == wanted || candidate.contains(wanted) || wanted.contains(candidate)
+    }
 
     private fun searchLrcLib(title: String, artist: String, durationSec: Int): LyricsData? {
         val url = buildString {
@@ -170,7 +261,7 @@ object LyricsRepository {
         call.execute().use { response ->
             if (!response.isSuccessful) return null
             val array = JSONArray(response.body?.string().orEmpty())
-            var best: org.json.JSONObject? = null
+            var best: JSONObject? = null
             var bestScore = Int.MIN_VALUE
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
@@ -178,12 +269,16 @@ object LyricsRepository {
                 val plain = item.optString("plainLyrics", "")
                 if (synced.isBlank() && plain.isBlank()) continue
                 val candidateDuration = item.optDouble("duration", 0.0).toInt()
+                val candidateTitle = item.optString("trackName", "")
+                val candidateArtist = item.optString("artistName", "")
+                if (!titlesMatch(title, candidateTitle)) continue
+                if (artist.isNotBlank() && !artistsMatch(artist, candidateArtist)) continue
                 var score = lyricCandidateScore(
                     wantedTitle = title,
                     wantedArtist = artist,
                     wantedDurationSec = durationSec,
-                    candidateTitle = item.optString("trackName", ""),
-                    candidateArtist = item.optString("artistName", ""),
+                    candidateTitle = candidateTitle,
+                    candidateArtist = candidateArtist,
                     candidateDurationSec = candidateDuration,
                 )
                 if (synced.isNotBlank()) score += 3 else score -= 2
@@ -202,6 +297,74 @@ object LyricsRepository {
                 val lines = plain.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { LyricLine(null, it) }
                 LyricsData(synced = false, lines = lines, source = "lrclib-plain")
             }
+        }
+    }
+
+    private fun searchNetease(title: String, artist: String, durationSec: Int): LyricsData? {
+        if (title.isBlank()) return null
+        val keyword = listOf(artist, title).filter { it.isNotBlank() }.joinToString(" ")
+        val searchUrl = "https://music.163.com/api/search/get?s=" + URLEncoder.encode(keyword, "UTF-8") +
+            "&type=1&offset=0&total=true&limit=5"
+        val searchRequest = Request.Builder()
+            .url(searchUrl)
+            .header("User-Agent", NETEASE_MOBILE_UA)
+            .header("Referer", "https://music.163.com/")
+            .header("Accept", "application/json, text/plain, */*")
+            .get()
+            .build()
+        val searchCall = QuarkRuntime.http.newCall(searchRequest)
+        searchCall.timeout().timeout(6, TimeUnit.SECONDS)
+        var bestId = 0L
+        searchCall.execute().use { response ->
+            if (!response.isSuccessful) return null
+            val root = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull() ?: return null
+            val songs = root.optJSONObject("result")?.optJSONArray("songs") ?: return null
+            var bestScore = Int.MIN_VALUE
+            for (index in 0 until songs.length()) {
+                val song = songs.optJSONObject(index) ?: continue
+                val songName = song.optString("name")
+                val artistsArray = song.optJSONArray("artists")
+                val artistNames = buildList {
+                    if (artistsArray != null) {
+                        for (i in 0 until artistsArray.length()) {
+                            artistsArray.optJSONObject(i)?.optString("name")?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        }
+                    }
+                }.joinToString(" / ")
+                val candidateDuration = (song.optLong("duration", 0L) / 1000L).toInt()
+                if (!titlesMatch(title, songName)) continue
+                if (artist.isNotBlank() && !artistsMatch(artist, artistNames)) continue
+                val score = lyricCandidateScore(
+                    wantedTitle = title,
+                    wantedArtist = artist,
+                    wantedDurationSec = durationSec,
+                    candidateTitle = songName,
+                    candidateArtist = artistNames,
+                    candidateDurationSec = candidateDuration,
+                )
+                if (score > bestScore) {
+                    bestScore = score
+                    bestId = song.optLong("id", 0L)
+                }
+            }
+        }
+        if (bestId <= 0L) return null
+        val lyricRequest = Request.Builder()
+            .url("https://music.163.com/api/song/lyric?id=$bestId&lv=-1&kv=-1&tv=-1")
+            .header("User-Agent", NETEASE_MOBILE_UA)
+            .header("Referer", "https://music.163.com/")
+            .header("Accept", "application/json, text/plain, */*")
+            .get()
+            .build()
+        val lyricCall = QuarkRuntime.http.newCall(lyricRequest)
+        lyricCall.timeout().timeout(6, TimeUnit.SECONDS)
+        lyricCall.execute().use { response ->
+            if (!response.isSuccessful) return null
+            val root = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull() ?: return null
+            val lrc = root.optJSONObject("lrc")?.optString("lyric").orEmpty()
+            if (lrc.isBlank()) return null
+            val parsed = LrcParser.parse(lrc)
+            return if (parsed.lines.isNotEmpty()) parsed.copy(source = "netease") else null
         }
     }
 }

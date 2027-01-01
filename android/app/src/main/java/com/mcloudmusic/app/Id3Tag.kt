@@ -194,7 +194,40 @@ internal fun splitArtistAndTitle(fileName: String?): Pair<String, String>? {
         if (index <= 0) continue
         val left = withoutTrackNumber.substring(0, index).trim()
         val right = withoutTrackNumber.substring(index + separator.length).trim()
-        if (left.isNotEmpty() && right.isNotEmpty()) return left to right
+        if (left.isNotEmpty() && right.isNotEmpty()) return cleanArtistSide(left) to right
+    }
+    // Many car-USB rips use "歌手-歌名" or "歌名--歌手" without spaces.
+    // Only split a single hyphen outside brackets; names such as
+    // "Two-Steps-From-Hell-Star-Sky" contain several hyphens and stay intact.
+    val doubleDash = withoutTrackNumber.indexOf("--")
+    if (doubleDash > 0) {
+        val left = withoutTrackNumber.substring(0, doubleDash).trim()
+        val right = withoutTrackNumber.substring(doubleDash + 2).trim()
+        if (left.isNotEmpty() && right.isNotEmpty()) return cleanArtistSide(left) to right
+    }
+    val outsideHyphens = ArrayList<Int>()
+    var depth = 0
+    for (index in withoutTrackNumber.indices) {
+        when (withoutTrackNumber[index]) {
+            '（', '(', '【', '[' -> depth++
+            '）', ')', '】', ']' -> if (depth > 0) depth--
+            '-', '－' -> if (depth == 0 && index > 0) outsideHyphens.add(index)
+        }
+    }
+    if (outsideHyphens.size == 1) {
+        val index = outsideHyphens.single()
+        val left = withoutTrackNumber.substring(0, index).trim()
+        val right = withoutTrackNumber.substring(index + 1).trim()
+        if (left.isNotEmpty() && right.isNotEmpty()) return cleanArtistSide(left) to right
     }
     return null
+}
+
+/** Strips a leading track number only when the artist side is CJK text
+ *  (e.g. "6 带泪的鱼" -> "带泪的鱼"), leaving names like "08 7B" intact. */
+private fun cleanArtistSide(left: String): String {
+    val match = Regex("""^(\d{1,3})\s+(\S.*)$""").matchEntire(left) ?: return left
+    val rest = match.groupValues[2]
+    val first = rest.firstOrNull()?.code ?: return left
+    return if (first > 0x2E80) rest else left
 }

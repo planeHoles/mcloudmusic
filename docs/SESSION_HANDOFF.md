@@ -6,8 +6,8 @@
 
 - 工作目录：`mcloudmusic/`
 - 私有仓库：`planeHoles/mcloudmusic`（private，`main`）
-- 当前版本：`v0.13.1`（Release 精简版 + FFmpeg 音频软解 + 听歌识曲 + ID3 封面/歌词修复，APK ~9.20 MB），应用显示名 **QuarkMedia**（包名仍 `com.mcloudmusic.app`；Android **仅夸克网盘直连**；v0.8.0 的完整 QR/夸克 App、短信 WebView、Cookie 登录；Tailscale/tsnet/Navidrome 路径已从 Android 删除；v0.9.0 视频页签/独立视频播放器（字幕、倍速、横竖屏）、霞鹜文楷歌词字体与白色主题 Now Playing 一致性；v0.9.1 修复夸克直链开放式 Range 限速导致的视频卡顿；v0.10.0 移除音乐库固定推荐大封面，音乐与视频各自支持多文件夹列表、独立索引与独立配置；v0.10.1 视频列表卡片显示夸克服务端海报帧并本地缓存；v0.10.2 修复退出播放后丢失文件夹/专辑层级并精简三点菜单；v0.10.3 自研暮色圆角律动图标、视频按住 2× 快进/松开恢复；v0.10.4 应用更名 QuarkMedia；v0.11.0 移除内置字体改用系统字体、R8+资源压缩 Release 将 APK 从 32.2 MB 精简到 3.2 MB、模拟器冷启动 657→259 ms；v0.11.1 圆角律动图标改为 7 根声柱、总宽 60% 并增加两侧留白；v0.12.0 接入 Jellyfin Media3 FFmpeg 音频软解修复 DTS/AC3 MKV 无声；v0.13.0 长按图标「听歌识曲」快捷方式 + Shazam 指纹识别、U盘合集 MP3 内嵌 ID3 封面/歌词与 LRCLIB 多候选匹配；Liquid Glass + Apple Music 风格界面；具体提交见 `git log`）
-- APK 产物（不入 Git）：`artifacts/android/QuarkMedia-release-0.13.1.apk`（约 9.20 MB，无 libgojni.so；Release + debug keystore 签名；含 GPL-3.0 FFmpeg 音频解码扩展与 GPL-3.0-or-later song-recognizer 移植代码）
+- 当前版本：`v0.14.0`（Release 精简版 + FFmpeg 音频软解 + 听歌识曲 + ID3 封面/歌词修复 + 网易云歌词兜底，APK ~9.20 MB），应用显示名 **QuarkMedia**（包名仍 `com.mcloudmusic.app`；Android **仅夸克网盘直连**；v0.8.0 的完整 QR/夸克 App、短信 WebView、Cookie 登录；Tailscale/tsnet/Navidrome 路径已从 Android 删除；v0.9.0 视频页签/独立视频播放器（字幕、倍速、横竖屏）、霞鹜文楷歌词字体与白色主题 Now Playing 一致性；v0.9.1 修复夸克直链开放式 Range 限速导致的视频卡顿；v0.10.0 移除音乐库固定推荐大封面，音乐与视频各自支持多文件夹列表、独立索引与独立配置；v0.10.1 视频列表卡片显示夸克服务端海报帧并本地缓存；v0.10.2 修复退出播放后丢失文件夹/专辑层级并精简三点菜单；v0.10.3 自研暮色圆角律动图标、视频按住 2× 快进/松开恢复；v0.10.4 应用更名 QuarkMedia；v0.11.0 移除内置字体改用系统字体、R8+资源压缩 Release 将 APK 从 32.2 MB 精简到 3.2 MB、模拟器冷启动 657→259 ms；v0.11.1 圆角律动图标改为 7 根声柱、总宽 60% 并增加两侧留白；v0.12.0 接入 Jellyfin Media3 FFmpeg 音频软解修复 DTS/AC3 MKV 无声；v0.13.0 长按图标「听歌识曲」快捷方式 + Shazam 指纹识别、U盘合集 MP3 内嵌 ID3 封面/歌词与 LRCLIB 多候选匹配；Liquid Glass + Apple Music 风格界面；具体提交见 `git log`）
+- APK 产物（不入 Git）：`artifacts/android/QuarkMedia-release-0.14.0.apk`（约 9.20 MB，无 libgojni.so；Release + debug keystore 签名；含 GPL-3.0 FFmpeg 音频解码扩展与 GPL-3.0-or-later song-recognizer 移植代码）
 
 ## 2. 已完成
 
@@ -110,3 +110,5 @@ adb shell am start -n com.mcloudmusic.app/.MainActivity --es dev_theme light
 - `android/README.md`
 
   - v0.13.1 补充 U盘合集封面/歌词：新增 `Id3Tag.kt`、`QuarkEmbeddedAssets.kt`、`MusicTagTest.kt`；`QuarkClient.fetchPrefix` 远程读 MP3 前缀，解析 ID3v2.3/2.4 内嵌 APIC 封面与 TIT2/TPE1/TALB/USLT；同 albumKey 共享内嵌封面缓存（`quark-covers/tag-<hash>.img`），NowPlaying 以 ID3 标签修正标题/歌手/专辑；LRCLIB 多候选（标签/扫描/交换/旧文件名/仅标题，单次 8s 超时、网络错误停止）。模拟器真实验证 U盘 3066 首/20 专辑封面与《嘴巴嘟嘟》33 行同步歌词；JVM 42/42。最终 Release v0.13.1 9,204,410 字节，SHA-256 `21d24be7e79f5c2b5a2a7e0e6d25d9660c37b2dbdf821202f63c43681172da46`。截图：`v013-udisk-folder-detail.png`、`v013-release-udisk-nowplaying.png`。
+
+  - v0.14.0 覆盖率修复：抽样 20 个子目录确认 MP3 均有 APIC 封面但部分 TIT2/TPE1 为空；内嵌封面读取改为 Semaphore(3)+3 次退避重试并去掉永久 failedTags；文件名解析支持无空格 `歌手-歌名`/`歌名--歌手` 与前置数字清理；`LyricsRepository` 改为网易云优先（8 候选，6s 超时）+ LRCLIB 后备（10 候选，8s 超时），清洗 Live/Remix/音质括号并严格校验歌名+歌手，标题-only 仅在歌手不可靠时使用。模拟器清缓存验证 20/20 分类封面随横扫加载完成；《一千零一个愿望》显示内嵌封面、ID3 元数据与网易云 52 行歌词；JVM 44/44。Release v0.14.0 9,204,406 字节，SHA-256 `d619cda9cc470c761af33f5269e592496fe375841fa5cbedfbae76e29d7bcde7`。截图 `artifacts/android/v014-release-netease-nowplaying.png`。

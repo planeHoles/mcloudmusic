@@ -2,8 +2,11 @@ package com.mcloudmusic.app
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URLEncoder
@@ -21,14 +24,17 @@ internal const val QUARK_TAG_COVER_PREFIX = "quark-tag-cover:"
  * find lyrics with the correct title/artist.
  */
 object QuarkEmbeddedAssets {
-    private const val INITIAL_FETCH_BYTES = 512 * 1024
+    private const val INITIAL_FETCH_BYTES = 160 * 1024
     private const val MAX_TAG_FETCH_BYTES = 4 * 1024 * 1024
     private const val COVER_DIR_NAME = "quark-covers"
 
     private val tagCache = ConcurrentHashMap<String, EmbeddedTags>()
-    private val failedTags = ConcurrentHashMap.newKeySet<String>()
     private val tagLocks = ConcurrentHashMap<String, Mutex>()
     private val coverLocks = ConcurrentHashMap<String, Mutex>()
+    /** Limit concurrent file/download + Range prefix calls so a folder with
+     *  thousands of songs does not trigger Quark API rate limiting while
+     *  visible album cards/track rows load their covers. */
+    private val fetchPermits = Semaphore(3)
 
     fun isMp3Path(path: String?): Boolean =
         path?.substringAfterLast('.', "")?.equals("mp3", ignoreCase = true) == true
@@ -76,24 +82,31 @@ object QuarkEmbeddedAssets {
     suspend fun tags(context: Context, songId: String?): EmbeddedTags? {
         if (songId.isNullOrBlank()) return null
         tagCache[songId]?.let { return it }
-        if (songId in failedTags) return null
         val cookie = QuarkRuntime.cookie
         if (cookie.isBlank()) return null
         val lock = tagLocks.getOrPut(songId) { Mutex() }
         return lock.withLock {
             tagCache[songId]?.let { return@withLock it }
-            if (songId in failedTags) return@withLock null
             val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    var bytes = QuarkRuntime.client.fetchPrefix(cookie, songId, INITIAL_FETCH_BYTES)
-                    val needed = Id3TagParser.requiredTagBytes(bytes)
-                    if (needed != null && needed > bytes.size && needed <= MAX_TAG_FETCH_BYTES) {
-                        bytes = QuarkRuntime.client.fetchPrefix(cookie, songId, needed)
+                for (attempt in 0 until 3) {
+                    val parsed = fetchPermits.withPermit {
+                        runCatching {
+                            var bytes = QuarkRuntime.client.fetchPrefix(cookie, songId, INITIAL_FETCH_BYTES)
+                            val needed = Id3TagParser.requiredTagBytes(bytes)
+                            if (needed != null && needed > bytes.size && needed <= MAX_TAG_FETCH_BYTES) {
+                                bytes = QuarkRuntime.client.fetchPrefix(cookie, songId, needed)
+                            }
+                            Id3TagParser.parse(bytes)
+                        }.getOrNull()
                     }
-                    Id3TagParser.parse(bytes)
-                }.getOrNull()
+                    if (parsed != null) return@withContext parsed
+                    // A transient rate-limit/timeout must not permanently hide
+                    // the cover for this song; retry with a short backoff.
+                    delay(350L * (attempt + 1))
+                }
+                null
             }
-            if (result != null) tagCache[songId] = result else failedTags.add(songId)
+            if (result != null) tagCache[songId] = result
             result
         }
     }
@@ -117,7 +130,6 @@ object QuarkEmbeddedAssets {
 
     fun clear(context: Context) {
         tagCache.clear()
-        failedTags.clear()
         tagLocks.clear()
         coverLocks.clear()
         runCatching {

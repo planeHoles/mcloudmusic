@@ -94,6 +94,10 @@ class MusicTagTest {
         assertEquals("曾惜" to "讲真的", splitArtistAndTitle("005.曾惜 - 讲真的.mp3"))
         assertEquals("G.E.M.邓紫棋" to "光年之外", splitArtistAndTitle("008.G.E.M.邓紫棋 - 光年之外.mp3"))
         assertEquals("沙漠骆驼" to "展展与罗罗", splitArtistAndTitle("003.沙漠骆驼 - 展展与罗罗.mp3"))
+        assertEquals("带泪的鱼" to "透明", splitArtistAndTitle("6 带泪的鱼 - 透明.mp3"))
+        assertEquals("阿涵" to "过客（Dj-Raycus-2018_Mix）", splitArtistAndTitle("阿涵-过客（Dj-Raycus-2018_Mix）.mp3"))
+        assertEquals("爱" to "雷婷", splitArtistAndTitle("爱--雷婷.mp3"))
+        assertNull(splitArtistAndTitle("Two-Steps-From-Hell-Star-Sky【不改音响提升6倍音质】.mp3"))
         assertNull(splitArtistAndTitle("夜航.flac"))
     }
 
@@ -136,5 +140,45 @@ class MusicTagTest {
             embedded = null,
         )
         assertTrue(legacy.any { it.title == "沙漠骆驼" && it.artist == "展展与罗罗" })
+    }
+
+    @Test
+    fun cleansNoisyTitlesAndArtistsForLyricSearch() {
+        assertEquals("渺小", LyricsRepository.cleanTrackTitle("渺小 (Live)"))
+        assertEquals("过客", LyricsRepository.cleanTrackTitle("过客（Dj-Raycus-2018_Mix）"))
+        assertEquals("ANU-FLY-飞", LyricsRepository.cleanTrackTitle("001_ANU-FLY-飞【不改音响提升6倍音质】"))
+        assertEquals("带泪的鱼", LyricsRepository.cleanArtist("6 带泪的鱼"))
+        val live = LyricsRepository.buildLyricQueries(
+            title = "渺小 (Live)",
+            artist = "陈楚生",
+            album = "律动车载音乐",
+            embedded = EmbeddedTags(title = "渺小 (Live)", artist = "陈楚生", album = "律动车载音乐"),
+        )
+        assertTrue(live.any { it.title == "渺小" && it.artist == "陈楚生" })
+        val reversed = LyricsRepository.buildLyricQueries(
+            title = "雷婷",
+            artist = "爱",
+            album = "律动车载音乐",
+            embedded = null,
+        )
+        assertTrue(reversed.any { it.title == "爱" && it.artist == "雷婷" })
+    }
+
+    @Test
+    fun titleOnlyLyricQueryIsReservedForUnreliableArtist() {
+        val known = LyricsRepository.buildLyricQueries(
+            title = "透明",
+            artist = "带泪的鱼",
+            album = "律动车载音乐",
+            embedded = null,
+        )
+        assertTrue(known.none { it.artist.isEmpty() })
+        val unknown = LyricsRepository.buildLyricQueries(
+            title = "Adventures",
+            artist = "03经典怀旧金曲",
+            album = "03经典怀旧金曲",
+            embedded = null,
+        )
+        assertTrue(unknown.any { it.title == "Adventures" && it.artist.isEmpty() })
     }
 }
