@@ -162,7 +162,7 @@ internal fun LibraryFoldersScreen(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("删除动效…") },
+                                    text = { Text("歌曲删除动效…") },
                                     onClick = { menuOpen = false; stylePickerOpen = true },
                                 )
                                 DropdownMenuItem(
@@ -307,7 +307,7 @@ internal fun LibraryFoldersScreen(
             containerColor = InkSurface,
             title = {
                 Text(
-                    "删除滑出效果",
+                    "歌曲滑动删除效果",
                     color = Warm,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -315,6 +315,12 @@ internal fun LibraryFoldersScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "仅作用于歌曲列表的左右滑动删除；视频库使用长按水波纹。",
+                        color = Muted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
                     SwipeGlassStyle.entries.forEach { style ->
                         val selected = SwipeGlassStyleState == style
                         Surface(

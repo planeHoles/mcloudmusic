@@ -551,12 +551,13 @@ private fun VideoLibraryScreen(
                         val row = rows[rowIndex]
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { video ->
-                                SwipeDeleteBox(
-                                    state = swipeDelete,
-                                    modifier = Modifier.weight(1f),
+                                HoldToDeleteRippleBox(
+                                    holdKey = video.id,
+                                    onClick = { onPlayVideo(video) },
                                     onTrigger = { swipeDelete.request(video.id, video.title) },
+                                    modifier = Modifier.weight(1f),
                                 ) {
-                                    VideoCard(video = video, onClick = { onPlayVideo(video) }, modifier = Modifier.fillMaxWidth())
+                                    VideoCard(video = video, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -583,7 +584,6 @@ private fun VideoLibraryScreen(
                 onSelected = onTabSelected,
             )
         }
-        SwipeDeleteOverlayHost(state = swipeDelete, backdrop = glassBackdrop)
     }
 }
 
@@ -650,7 +650,7 @@ private fun VideoLibraryTopBar(
 }
 
 @Composable
-private fun VideoCard(video: VideoItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun VideoCard(video: VideoItem, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var poster by remember(video.id) { mutableStateOf<File?>(null) }
     LaunchedEffect(video.id, video.coverFid) {
@@ -659,7 +659,7 @@ private fun VideoCard(video: VideoItem, onClick: () -> Unit, modifier: Modifier 
             if (poster == null) poster = VideoThumbnails.posterFile(context, video.id)
         }
     }
-    Column(modifier = modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(bottom = 2.dp)) {
+    Column(modifier = modifier.clip(RoundedCornerShape(16.dp)).padding(bottom = 2.dp)) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF2A2A2E), Color(0xFF111113)))),
