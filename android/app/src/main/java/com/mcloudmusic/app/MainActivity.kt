@@ -136,19 +136,19 @@ internal val isOceanTheme: Boolean get() = AppThemeModeState == AppThemeMode.OCE
 // recomposes when the user switches appearance.
 internal val Ink: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFFF3EDE3)
+        AppThemeMode.LIGHT -> Color(0xFFFFFFFF)
         AppThemeMode.OCEAN -> Color(0xFF061820)
         AppThemeMode.DARK -> Color(0xFF0A0A0C)
     }
 internal val InkSurface: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFFFFFAF3)
+        AppThemeMode.LIGHT -> Color(0xFFFFFFFF)
         AppThemeMode.OCEAN -> Color(0xFF0B2630)
         AppThemeMode.DARK -> Color(0xFF15151A)
     }
 internal val InkRaised: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFFEAE1D5)
+        AppThemeMode.LIGHT -> Color(0xFFF3F3F3)
         AppThemeMode.OCEAN -> Color(0xFF123541)
         AppThemeMode.DARK -> Color(0xFF1E1E25)
     }
@@ -172,13 +172,13 @@ internal val AccentEnd: Color
     }
 internal val Warm: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFF211A15)
+        AppThemeMode.LIGHT -> Color(0xFF121212)
         AppThemeMode.OCEAN -> Color(0xFFEAF6F4)
         AppThemeMode.DARK -> Color(0xFFF5F1EB)
     }
 internal val Muted: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFF776C61)
+        AppThemeMode.LIGHT -> Color(0xFF737373)
         AppThemeMode.OCEAN -> Color(0xFF8CA9AE)
         AppThemeMode.DARK -> Color(0xFFA9A39C)
     }
@@ -195,16 +195,16 @@ internal val Bad: Color
         AppThemeMode.DARK -> Color(0xFFF08A7A)
     }
 internal val Hairline: Color
-    get() = if (isLightTheme) Color(0xFF2B2018).copy(alpha = 0.12f) else Color.White.copy(alpha = 0.09f)
+    get() = if (isLightTheme) Color(0xFF000000).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.09f)
 internal val HeroStart: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFFFFEBDD)
+        AppThemeMode.LIGHT -> Color(0xFFFFF5EF)
         AppThemeMode.OCEAN -> Color(0xFF0A303B)
         AppThemeMode.DARK -> Color(0xFF2B1C17)
     }
 internal val HeroMid: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFFFFF3E7)
+        AppThemeMode.LIGHT -> Color(0xFFFFFAF7)
         AppThemeMode.OCEAN -> Color(0xFF0A2933)
         AppThemeMode.DARK -> Color(0xFF1C1518)
     }

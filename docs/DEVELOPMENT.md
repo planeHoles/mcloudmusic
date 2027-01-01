@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.6.0，versionCode 10，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
+APK 审计：`com.mcloudmusic.app`，versionName 0.6.1，versionCode 11，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
 
 ### 8.3 模拟器实测
 
@@ -294,6 +294,7 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.6.0，versionCode 10，minSdk
   - 亮色晨光：`Ink=#F3EDE3`、`InkSurface=#FFFAF3`、`Accent=#B9572F`、`OnAccent=White`、`Warm=#211A15`；海雾：`Ink=#061820`、`InkSurface=#0B2630`、`Accent=#63D8D0`、`OnAccent=#04201F`；暮色保持原暖琥珀 + 深墨。玻璃 dock/迷你播放器/pill/orb/track 的表面色与阴影按主题分别调校（亮色为白瓷玻璃与更轻投影，海雾为深青玻璃）。
   - 按用户反馈，页面与 Hero 背景只用纯色或克制渐变：移除曲库 Hero 卡右上角的 Tempo 图标水印与相关装饰，仅保留 `HeroStart → HeroMid → InkSurface` 的轻微渐变；页面背景仍是纯色 `Ink`。Now Playing 的封面背景沿用前序明确需求，不视为应用图标背景。
   - 模拟器实测：真实夸克 FLAC 在晨光与海雾下均 `PLAYING`，同步歌词与玻璃按钮/滑杆/迷你播放器正常；在「玻璃配色」中点击「海雾」实时切换成功，状态栏/导航栏图标与配色同步变化，无 Shader/RenderEffect/崩溃。
+- **v0.6.1 纯白晨光**：按用户「用白色试试」调整 `AppThemeMode.LIGHT`：`Ink=#FFFFFF`、`InkSurface=#FFFFFF`、`InkRaised=#F3F3F3`、`Warm=#121212`、`Muted=#737373`、`Accent` 保持赤陶橙 `#B9572F`；`Hairline` 改为中性黑 10%，`HeroStart=#FFF5EF`、`HeroMid=#FFFAF7`。`LiquidGlassUi` 亮色 dock 表面 `#80FFFFFF`、迷你播放器 `#F2FFFFFF`、pill `#99FFFFFF`。模拟器截图：`v061-white-library.png`、`v061-white-library-miniplayer.png`、`v061-white-miniplayer-album.png`、`v061-white-now-playing.png`；真实夸克 FLAC `PLAYING`、position≈32s、buffered≈87s，同步歌词正常。
 
 **验证**
 

@@ -255,7 +255,7 @@ internal fun SourcePickerScreen(
                     Text("APPEARANCE", color = Accent, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
                     Text("玻璃配色", color = Warm, fontFamily = FontFamily.Serif, fontSize = 28.sp, lineHeight = 34.sp)
                     Text(
-                        "暮色是暖琥珀与深墨；晨光把背景换成暖纸色，让玻璃像磨砂白瓷；海雾用深海蓝绿托出青色折射。点一下即可实时切换。",
+                        "暮色是暖琥珀与深墨；晨光把背景换成纯白，让玻璃像磨砂白瓷；海雾用深海蓝绿托出青色折射。点一下即可实时切换。",
                         color = Muted,
                         fontSize = 11.sp,
                         lineHeight = 18.sp,
@@ -283,12 +283,12 @@ internal fun SourcePickerScreen(
 private fun ThemeChip(mode: AppThemeMode, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val previewBg = when (mode) {
         AppThemeMode.DARK -> Color(0xFF0A0A0C)
-        AppThemeMode.LIGHT -> Color(0xFFF3EDE3)
+        AppThemeMode.LIGHT -> Color(0xFFFFFFFF)
         AppThemeMode.OCEAN -> Color(0xFF061820)
     }
     val previewSurface = when (mode) {
         AppThemeMode.DARK -> Color(0xFF2C2528)
-        AppThemeMode.LIGHT -> Color(0xFFFFFFFF)
+        AppThemeMode.LIGHT -> Color(0xFFF1F1F1)
         AppThemeMode.OCEAN -> Color(0xFF123B46)
     }
     val previewAccent = when (mode) {
@@ -312,7 +312,8 @@ private fun ThemeChip(mode: AppThemeMode, selected: Boolean, onClick: () -> Unit
                     .fillMaxWidth()
                     .height(46.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Brush.linearGradient(listOf(previewBg, previewSurface))),
+                    .background(Brush.linearGradient(listOf(previewBg, previewSurface)))
+                    .border(1.dp, Hairline, RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {

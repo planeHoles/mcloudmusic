@@ -95,7 +95,7 @@ internal fun Modifier.liquidGlassDock(
     onDrawSurface = {
         drawRect(
             when {
-                isLightTheme -> Color(0x73FFFBF4)
+                isLightTheme -> Color(0x80FFFFFF)
                 isOceanTheme -> Color(0x52051A24)
                 else -> Color(0x4D171218)
             },
@@ -129,7 +129,7 @@ internal fun Modifier.liquidGlassBar(
     onDrawSurface = {
         drawRect(
             when {
-                isLightTheme -> Color(0xEDFFF9F0)
+                isLightTheme -> Color(0xF2FFFFFF)
                 isOceanTheme -> Color(0xF2081A22)
                 else -> Color(0xF2121118)
             },

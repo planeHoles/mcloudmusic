@@ -6,8 +6,8 @@
 
 - 工作目录：`mcloudmusic/`
 - 私有仓库：`planeHoles/mcloudmusic`（private，`main`）
-- 当前版本：`v0.6.0`（Android 双来源：内嵌 Tailscale 私有曲库 + 夸克网盘直连；Liquid Glass 界面；暮色/晨光/海雾三套配色；具体提交见 `git log`）
-- APK 产物（不入 Git）：`artifacts/android/mcloudmusic-debug-0.6.0.apk`（约 63 MB）
+- 当前版本：`v0.6.1`（Android 双来源：内嵌 Tailscale 私有曲库 + 夸克网盘直连；Liquid Glass 界面；暮色/纯白晨光/海雾三套配色；具体提交见 `git log`）
+- APK 产物（不入 Git）：`artifacts/android/mcloudmusic-debug-0.6.1.apk`（约 63 MB）
 
 ## 2. 已完成
 
@@ -31,6 +31,7 @@
   - v0.4.1 应用图标与顶部品牌标记替换为 Tempo 官方波形图标（珊瑚粉底 + 黑色均衡器条；来源 `CappielloAntonio/tempo`，GPL-3.0，完整许可文本见 `licenses/TEMPO-GPL-3.0.txt`）；Android JVM 单测 17/17 通过。
   - v0.5.0 接入 `Kyant0/AndroidLiquidGlass`（`io.github.kyant0:backdrop:1.0.0`，Apache-2.0）：升级 Kotlin 2.2.21 + Compose 1.9.4 + Material3 1.4.0；底部迷你播放器、Now Playing 控制 dock/圆形按钮/滑杆/来源胶囊全部使用 Backdrop blur + lens 折射；真实夸克 FLAC 播放与同步歌词回归通过，无 Shader/RenderEffect 错误。
   - v0.6.0 多主题：新增 `AppThemeMode { DARK(暮色), LIGHT(晨光), OCEAN(海雾) }`，在「曲库来源 → 玻璃配色」可实时切换；亮色为暖纸底 + 赤陶橙 + 白瓷玻璃，海雾为深海蓝绿 + 青色玻璃；同步系统栏图标明暗、玻璃表面/阴影按主题调校。按用户要求背景只用纯色或轻微渐变，移除曲库 Hero 卡 Tempo 图标水印；Now Playing 仍用模糊封面背景。模拟器验证三套主题与真实播放/歌词正常。
+  - v0.6.1 纯白晨光：按用户要求将亮色背景从暖纸色改为纯白 `#FFFFFF`，卡片白色 + 中性灰细边框，玻璃表面改为中性白，Hero 仅保留极淡暖白渐变；模拟器真实夸克 FLAC 播放与歌词、迷你播放器、Now Playing 白瓷玻璃回归通过。
 
 ## 3. 当前未解决问题
 
@@ -73,7 +74,7 @@ cd mcloudmusic/android
 
 # 真实 BFF/真实 FLAC 的 debug harness
 adb reverse tcp:4580 tcp:4580
-adb install -r ../artifacts/android/mcloudmusic-debug-0.6.0.apk
+adb install -r ../artifacts/android/mcloudmusic-debug-0.6.1.apk
 adb shell am start -n com.mcloudmusic.app/.MainActivity --ez dev_local_bff true
 ```
 
