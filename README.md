@@ -91,10 +91,10 @@ mcloudmusic BFF（Node，127.0.0.1:4580）
 - **本机回环代理**：Go 侧监听 `127.0.0.1:<随机端口>`，通过 `tsnet.Dial` + MagicDNS 访问 Mac mini 的 `:4580`；Android 侧所有 HTTP/封面/音频请求只访问这个回环地址。
 - **夸克网盘直连（v0.4.0）**：支持网页登录 / 粘贴 Cookie（Keystore AES-256-GCM 加密保存）；文件夹选择器完整分页并支持筛选，真实 `/music` 目录下 700+ 个歌手文件夹正常显示；递归扫描后写入本地 JSON 索引，重开 App 秒进曲库并在后台增量刷新；专辑目录自带的 `cover.jpg` 和同名 `.lrc` 直接作为封面与同步歌词，缺失歌词时回退 LRCLIB；播放走 Media3 自定义 DataSource，按请求注入 Cookie/Referer/UA，遇到 401/403/412 自动刷新直链，并合并夸克轮换的 `__puus` Cookie。
 - **双来源随时切换**：顶部品牌区的来源标签进入「曲库来源」页；切换来源不会清空另一边的登录、索引与缓存，也不会打断正在播放的队列。
-- **视觉更新（v0.4.0）**：新唱片质感应用图标与品牌标记；「正在播放」改为歌词优先布局——封面放大模糊为背景，叠加深墨渐变压暗保证可读性，当前歌词高亮并自动居中滚动，底部使用半透明毛玻璃控制栏。
+- **视觉更新（v0.4.0 / v0.4.1）**：应用图标与 App 内品牌标记改为 Tempo 的官方波形图标（珊瑚粉圆底 + 黑色均衡器条）；「正在播放」改为歌词优先布局——封面放大模糊为背景，叠加深墨渐变压暗保证可读性，当前歌词高亮并自动居中滚动，底部使用半透明毛玻璃控制栏。
 - **Auth Key 管理**：Auth Key 与目标地址由 Android Keystore 的 AES-256-GCM 密钥加密保存，不写日志、不进 Intent；清除 Tailscale 密钥不会删除夸克登录。
 - **后台播放**：Media3 `MediaSessionService` + ExoPlayer 前台服务，Activity 退到后台后继续播放，提供通知/锁屏控制。
-- **已验证**：Go 单测、Android JVM 单测 17/17、AAR 构建、Debug APK 构建与 APK 审计（arm64-v8a、无 VPN 权限、v2 调试签名）；Android 16 arm64 模拟器实测启动、Keystore 密文存储与内嵌 tsnet 启动（故意无效的测试 key 被控制面正确拒绝并显示错误）。v0.2.1 修复回环明文策略与重试；v0.2.2 修复 Tailscale Serve 的 Host/404；v0.2.3 增加播放器连接与播放错误诊断；v0.3.0 增加专辑选择/专辑详情/正在播放与同步歌词显示；v0.4.0 在模拟器用真实夸克 `/music` 目录完成全量扫描（2289 个目录、1835 首歌曲、1433 张专辑），真实 FLAC 直连播放 `PLAYING`、同名 `.lrc` 加载并高亮、封面来自网盘 `cover.jpg`。真实有效 Tailscale Auth Key 的端到端播放与后台保活仍待真机复验；夸克接口为非官方接口，存在失效/风控风险。
+- **已验证**：Go 单测、Android JVM 单测 17/17、AAR 构建、Debug APK 构建与 APK 审计（arm64-v8a、无 VPN 权限、v2 调试签名）；Android 16 arm64 模拟器实测启动、Keystore 密文存储与内嵌 tsnet 启动（故意无效的测试 key 被控制面正确拒绝并显示错误）。v0.2.1 修复回环明文策略与重试；v0.2.2 修复 Tailscale Serve 的 Host/404；v0.2.3 增加播放器连接与播放错误诊断；v0.3.0 增加专辑选择/专辑详情/正在播放与同步歌词显示；v0.4.0 在模拟器用真实夸克 `/music` 目录完成全量扫描（2289 个目录、1835 首歌曲、1433 张专辑），真实 FLAC 直连播放 `PLAYING`、同名 `.lrc` 加载并高亮、封面来自网盘 `cover.jpg`；v0.4.1 将应用图标与 App 内品牌标记替换为 Tempo 官方波形图标。真实有效 Tailscale Auth Key 的端到端播放与后台保活仍待真机复验；夸克接口为非官方接口，存在失效/风控风险。
 
 构建、安装、安全设计与限制详见 [Android 原生工程说明](android/README.md)。
 
@@ -125,7 +125,7 @@ mcloudmusic/
 ## 致谢与许可
 
 - pstack：Lauren Tan（poteto）的工程工作流；DSH 适配版 `l246804/dsh-pstack`（MIT），内置 pstack `0.15.51`。
-- Tempo：`CappielloAntonio/tempo`（GPL-3.0），本项目的调研对象与回退客户端。
+- Tempo：`CappielloAntonio/tempo`（GPL-3.0），本项目的调研对象、回退客户端以及 Android 应用图标来源；图标资产未修改，完整 GPL-3.0 文本与归属见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [licenses/TEMPO-GPL-3.0.txt](licenses/TEMPO-GPL-3.0.txt)。公开分发时需遵守 GPL-3.0 对图标资产的要求。
 - Navidrome、Tailscale：本机基础设施，本项目只做只读集成。
-- 本项目自有代码采用 MIT License（Tempo 代码未复制进本项目）。
+- 本项目自有代码采用 MIT License（未复制 Tempo 代码；Tempo 图标资产仍受 GPL-3.0 约束）。
 - 听屿（Tingyu）：`halunhaku/tingyu`（MIT），夸克网盘目录读取、直链解析与网页登录流程的参考实现；归属与完整许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

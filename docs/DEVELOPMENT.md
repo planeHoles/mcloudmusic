@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.4.0，versionCode 7，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
+APK 审计：`com.mcloudmusic.app`，versionName 0.4.1，versionCode 8，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
 
 ### 8.3 模拟器实测
 
@@ -282,7 +282,7 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.4.0，versionCode 7，minSdk 
 - 播放：`PlayerConnection` 为夸克曲目设置 `quark:///<fid>`；`QuarkPlaybackFactory` 在 ExoPlayer loader 线程懒解析直链，只给该请求加 Cookie/Referer/UA（不污染 Navidrome/BFF 或其他网络请求），遇 401/403/412 清缓存并刷新重试一次。`PlayerConnection` 保留当前队列的 `Song` 映射，供 UI 读取封面/歌词 FID。
 - 封面与歌词：`QuarkAssets` 在可见时按需下载 `cover.jpg` / `.lrc` 并按 FID 缓存；`LrcParser` 支持 `[mm:ss]`、`[mm:ss.xx]`、`[mm:ss.xxx]`、一行多时间戳、`[offset]` 与纯文本回退；没有本地 `.lrc` 时调用 LRCLIB 搜索匹配。无封面时使用唱片风格占位图。
 - 新「正在播放」布局：封面放大、缩放并高斯模糊为全屏背景，叠加四段深墨竖向渐变与暖色径向光保证对比度；顶部为紧凑封面+标题+来源胶囊；歌词区当前行白色加粗 21sp + 琥珀色短线，非当前行 42% 透明度，随播放自动滚动到居中位置；底部为半透明圆角控制栏 + 自绘圆形滑块和渐隐轨道。无歌词时显示大封面与空状态。
-- 图标：新自适应图标为深墨渐变底 + 暖橙/珊瑚渐变唱片（纹路、中心轴、柔光与高光弧），并提供 Android 13 主题图标 monochrome 层；App 内顶部同款 `BrandMark` 由 Canvas 绘制。
+- 图标：v0.4.0 曾使用自绘暖橙唱片；**v0.4.1 已按用户要求替换为 Tempo 官方图标**（珊瑚粉圆底 + 黑色均衡器波形，来自 `CappielloAntonio/tempo` 的 `mipmap-*/ic_launcher*.png` 与 adaptive XML，含 monochrome 层），App 内 `BrandMark` 直接使用 Tempo 官方 `ic_launcher.png`。图标资产未修改；Tempo 为 GPL-3.0，归属与完整许可文本见根目录 `THIRD_PARTY_NOTICES.md` 与 `licenses/TEMPO-GPL-3.0.txt`。
 
 **验证**
 
