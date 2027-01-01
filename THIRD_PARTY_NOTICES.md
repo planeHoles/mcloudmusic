@@ -36,6 +36,26 @@ ALAC, FLAC and MP3 when the Android device has no platform decoder:
 - License text: [`licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt`](licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt)
 - Note: Because this GPL-3.0 decoder is linked into the Release APK, redistribution of that APK must comply with GPL-3.0. Personal sideloading is unaffected.
 
+## song-recognizer (Shazam fingerprint & lookup adapter)
+
+The 听歌识曲 (song recognition) feature ports the Shazam signature algorithm
+and lookup/parse flow from song-recognizer by KnightHat:
+
+- Project: <https://github.com/knighthat/song-recognizer>
+- Author: KnightHat
+- License: GNU General Public License v3.0 or later (GPL-3.0-or-later)
+- Used in: `SongSignature.kt`, `ShazamRecognizer.kt`, `SongRecognizerScreen.kt` and `RecognizerActivity.kt`
+- Upstream note: the signature algorithm is adapted from Metrolist's
+  ShazamSignatureGenerator (GPL-3.0) and SongRec (GPL-3.0).
+- Changes: Signature.kt is used with `java.util.Base64`; the Shazam HTTP call and
+  JSON parsing are reimplemented on QuarkMedia's existing OkHttp + org.json
+  stack; the launcher-shortcut UI and AudioRecord capture are new.
+- License text: [`licenses/SONG-RECOGNIZER-GPL-3.0.txt`](licenses/SONG-RECOGNIZER-GPL-3.0.txt)
+- Shazam has no public API. The recognizer calls Shazam's undocumented Android
+  endpoint, is not affiliated with or endorsed by Shazam, and may stop working
+  or be rate-limited at any time. Only the audio fingerprint signature is sent;
+  raw recordings stay on the phone.
+
 ## Fonts
 
 No custom font is bundled in the Android APK as of v0.11.0. Lyrics and video

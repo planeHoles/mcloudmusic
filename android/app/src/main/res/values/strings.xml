@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">QuarkMedia</string>
+    <string name="shortcut_recognize_short">听歌识曲</string>
+    <string name="shortcut_recognize_long">听歌识曲 · 识别正在播放的音乐</string>
+    <string name="shortcut_recognize_disabled">听歌识曲暂不可用</string>
 </resources>

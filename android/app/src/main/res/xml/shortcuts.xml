@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="recognize_music"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_recognize"
+        android:shortcutShortLabel="@string/shortcut_recognize_short"
+        android:shortcutLongLabel="@string/shortcut_recognize_long"
+        android:shortcutDisabledMessage="@string/shortcut_recognize_disabled">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.mcloudmusic.app"
+            android:targetClass="com.mcloudmusic.app.RecognizerActivity" />
+    </shortcut>
+</shortcuts>

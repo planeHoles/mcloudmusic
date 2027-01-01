@@ -214,7 +214,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MCloudTheme(content: @Composable () -> Unit) {
+internal fun MCloudTheme(content: @Composable () -> Unit) {
     val light = isLightTheme
     val scheme = if (light) {
         lightColorScheme(
