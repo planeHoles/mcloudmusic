@@ -327,9 +327,21 @@ internal fun MCloudTopBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BrandMark(modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(9.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("mcloud", color = Warm, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp)
-                    Text(".music", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Quark",
+                        color = Warm,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.6).sp,
+                    )
+                    Text(
+                        "Media",
+                        color = Accent,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = (-0.4).sp,
+                    )
                 }
             }
         }

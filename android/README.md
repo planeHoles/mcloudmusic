@@ -14,6 +14,8 @@ v0.10.2 修复播放返回层级：`MusicNavigationState` / `VideoNavigationStat
 
 v0.10.3 换用自研「圆角律动 · 暮色」自适应图标（炭黑暖底 + 琥珀声柱），并提供视频按住 2× 快进、松开恢复原倍速的手势。
 
+v0.10.4 应用更名为 **QuarkMedia**：桌面名称、应用内品牌字标、登录提示与二维码保存目录均已更新；包名与原有存储名称不变，可覆盖升级。
+
 原先的 Tailscale / 内嵌 tsnet / 私有 Navidrome 曲库路径已经删除：`android/tailnet` Go 模块、`libtailnet.aar`、Auth Key 设置、私有曲库界面与 Android 端 BFF 客户端均已移除。APK 不再包含 `libgojni.so`，体积从约 66 MB 降到约 22.7 MB，不再需要 Mac mini、Tailscale 或系统 VPN。根目录的 PWA/BFF 属于独立的 Web 版本，Android 端不再依赖它。
 
 ## 架构
@@ -215,3 +217,14 @@ cd android
 - AndroidLiquidGlass / Backdrop（Apache-2.0）：液态玻璃模糊与折射。
 - Tempo（GPL-3.0）：应用图标资产。
 - ZXing core（Apache-2.0）：二维码生成。
+
+
+## v0.10.4 应用更名 QuarkMedia
+
+- `res/values/strings.xml` 的 `app_name` 改为 `QuarkMedia`（桌面图标名称、最近任务与系统应用信息均读取该资源）。
+- `MainActivity.kt` 的品牌字标由 `mcloud.music` 改为 `Quark`（暖白 SemiBold）+ `Media`（Accent 强调色 Medium）双色字标，仍搭配暮色图标 `BrandMark`。
+- 登录提示文案改为「切回 QuarkMedia」；二维码保存文件名前缀改为 `QuarkMedia_quark_login_*.png`，保存目录改为 `Pictures/QuarkMedia`。
+- 保留不变：`applicationId`/namespace `com.mcloudmusic.app`、`mcloud_settings`/`mcloud_secrets` 偏好名与 `mcloudmusic.secret.v1` Keystore 别名，确保旧版覆盖安装后登录 Cookie、文件夹列表、主题与缓存继续可用；Git 仓库名仍为 `mcloudmusic`。
+- 模拟器验证：`adb install -r` 覆盖安装成功（versionName 0.10.4 / versionCode 20），应用抽屉中的旧 `mcloudmusic` 名称已变为 `QuarkMedia`，新暮色图标显示正常；`aapt2 dump badging` 输出 `application-label:'QuarkMedia'`。截图：`v0104-launcher-quarkmedia.png`。
+- Android JVM 单测 30/30 通过。
+- APK：`QuarkMedia-debug-0.10.4.apk`（包名 `com.mcloudmusic.app`），32,191,038 字节，SHA-256 `d148432771aecbab647fbe775f63c70603c5ee53ab9546670ce8de7b8e673244`。

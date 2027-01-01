@@ -435,7 +435,7 @@ private fun QuarkAppLogin(onLoggedIn: (String) -> Unit) {
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "点击后在夸克内点「确认登录」，再切回 mcloudmusic 即可自动完成",
+                        "点击后在夸克内点「确认登录」，再切回 QuarkMedia 即可自动完成",
                         color = Muted,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
@@ -659,9 +659,9 @@ private fun saveQuarkQrToGallery(context: Context, content: String): Result<Stri
     return runCatching {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "mcloudmusic_quark_login_${System.currentTimeMillis()}.png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "QuarkMedia_quark_login_${System.currentTimeMillis()}.png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/mcloudmusic")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/QuarkMedia")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -680,7 +680,7 @@ private fun saveQuarkQrToGallery(context: Context, content: String): Result<Stri
             runCatching { resolver.delete(uri, null, null) }
             throw error
         }
-        "二维码已保存到相册 Pictures/mcloudmusic，可打开夸克 App 扫一扫 → 相册识别"
+        "二维码已保存到相册 Pictures/QuarkMedia，可打开夸克 App 扫一扫 → 相册识别"
     }
 }
 
