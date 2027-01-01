@@ -1,140 +1,273 @@
-# mcloudmusic · 你的私人云端唱片室
+<div align="center">
 
-> 把 Mac mini 上挂载的网盘曲库，经由 Tailscale 私网，变成一台手机里愿意反复打开的唱片室。
+<img src="docs/assets/icon.png" width="112" alt="QuarkMedia icon" />
 
-`mcloudmusic` 是一个移动优先、可安装为 PWA 的音乐客户端：真实读取本机 Navidrome（Subsonic API）的曲库，支持流式播放、搜索、专辑详情、队列、收藏与最近播放；界面采用深墨底色、编辑式衬线标题、随封面动态取色的「暮色唱片室」视觉语言。
+# QuarkMedia
 
-Android 原生版是 **夸克网盘直连播放器**：v0.8.0 起只保留夸克路径，旧的 Tailscale / 内嵌 tsnet / 私有 Navidrome 路径已从 Android 工程删除。根目录的 PWA/BFF 仍是独立的 Web 版本，Android 端不再依赖它。
+**把云盘当硬盘用的极简 Android 影音播放器**
 
-> 本仓库只包含源码、通用部署模板与脱敏文档。个人曲库截图、日志、构建产物、`.env` 与本机连接信息均已通过 `.gitignore` 排除，不纳入版本控制。
+> 这个时代，流量基本不要钱；手机里真正珍贵的是那点存储。
 
-## 功能
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
+[![Release](https://img.shields.io/github/v/release/planeHoles/mcloudmusic)](https://github.com/planeHoles/mcloudmusic/releases/latest)
+[![APK](https://img.shields.io/badge/APK-9.17%20MB-24292F?logo=android&logoColor=white)](https://github.com/planeHoles/mcloudmusic/releases/latest)
 
-- **真实曲库接入**：Navidrome / Subsonic API，凭据只在服务端读取；浏览器不接触 Navidrome 密码。
-- **真实流式播放**：`/api/stream/:id` 透传 `Range`，支持 `206 Partial Content`；FLAC 可连续播放、暂停、拖动进度。
-- **完整播放器**：全屏「正在播放」、动态封面取色、进度条、上一首/下一首、随机、列表循环/单曲循环、队列抽屉、收藏与最近播放（localStorage，仅当前设备）。
-- **首页编辑精选**：从真实曲库挑选专辑，展示曲目、最近入云、随机漫游、常听艺术家与曲库规模。
-- **探索与搜索**：Subsonic `search3` 实时搜索歌曲/专辑/艺术家；A–Z 全部专辑分页加载；专辑详情抽屉可整张播放。
-- **Tailscale 体验层**：顶部实时链路胶囊、「我的」页四段链路图（手机 → Tailscale → Navidrome → 网盘音乐源）、断线引导页与一键重连/唤起 Tailscale。
-- **PWA**：manifest、192/512/maskable 图标、Service Worker 离线壳、Media Session 锁屏元数据与控制。
-- **响应式**：手机优先；桌面端三栏布局；尊重 `prefers-reduced-motion`。
+[主要功能](#主要功能) · [界面截图](#界面截图) · [快速开始](#快速开始) · [构建](#从源码构建) · [设计取舍](#为什么是-cloud-native) · [已知限制](#已知限制与免责声明)
 
-## 快速开始（开发）
+</div>
 
-要求：Node.js ≥ 22.20（推荐 Node 24/26）、pnpm、已运行的 Navidrome，以及本机 Tailscale（可选，只影响链路展示）。
+---
+
+## 为什么做 QuarkMedia
+
+我们正在经历一个很有意思的变化：**移动流量越来越充足、越来越便宜，而手机本地存储依然珍贵**。为了听几首歌、看几部电影，把几十 GB 的文件反复下载、同步、占满手机，其实已经不划算了。
+
+QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做播放器。**
+
+- **不下载媒体文件**：音乐、电影、课程视频直接从夸克网盘流式播放，音视频本体不落到手机存储。
+- **不占手机媒体空间**：本机只保留极小的目录元数据索引（JSON）、已加密的登录凭据，以及按需缓存的封面/海报/歌词小文件。
+- **不需要 NAS、不需要电脑常开、不需要 Tailscale/VPN**：Android 端只依赖手机和夸克网盘账号。
+- **极简，没有多余功能**：没有推荐流、没有广告、没有社交、没有签到任务、没有游戏中心、没有“猜你喜欢”。打开就是选文件夹、看内容、播放。
+
+> **Cloud-native media：把云盘当磁盘挂载进你的手机使用习惯，而不是把云盘同步进手机。**
+
+## 主要功能
+
+### 云盘直连（夸克网盘）
+
+- 夸克 App 扫码登录、短信 WebView 登录、Cookie 粘贴登录三种方式
+- Cookie 使用 Android Keystore **AES-256-GCM** 加密保存，退出登录即清理
+- 原生直连 `file/sort` 分页遍历目录、`file/download` 解析直链；**没有中间服务器**
+- 播放采用 20 MiB 定长 Range 分窗读取，绕过夸克 CDN 对开放式 Range 的限速
+- 链接过期/401/403/412 自动刷新一次并重试
+
+### 音乐
+
+- **多文件夹列表**：可为音乐页签添加多个夸克文件夹，各自维护独立缓存与扫描状态；点进文件夹才展示其中的专辑与歌曲
+- 专辑架 + 歌曲列表 + 搜索；支持 MP3 / FLAC / M4A 等常见音频
+- 封面与歌词：优先使用目录内 `cover.*` 与同名 `.lrc`，缺失歌词时回退 LRCLIB
+- 沉浸式「正在播放」：模糊封面背景、同步歌词、白瓷玻璃控制栏、暮色/晨光两套主题
+- 后台播放、MediaSession 通知栏/锁屏控制
+- **系统默认字体**（安装包不内置字体，不额外占体积）
+
+### 视频
+
+- 底部悬浮玻璃双页签「音乐 / 视频」；视频有自己的文件夹列表与缓存索引
+- **自动封面帧**：通过夸克视频预览接口按需获取 640×360 海报帧并本地缓存，列表不再只是黑色占位
+- 独立 ExoPlayer 视频播放页：竖屏 16:9 视频区 + 播放控制面板，横屏全屏
+- 字幕：自动匹配同目录 `srt / vtt / ass / ssa`，也可从系统文件选择器选择本地字幕；Compose 叠加层渲染
+- 倍速：0.5× / 0.75× / 1× / 1.25× / 1.5× / 2×
+- **按住画面 2× 快进**，松开恢复之前选择的倍速
+- 进度拖动、播放/暂停/重播、横竖屏切换、下一个视频
+- **FFmpeg 音频软解兜底**：DTS / DTS-HD、AC3 / EAC3、TrueHD / MLP、AAC、ALAC、FLAC、MP3；平台硬解优先，遇到手机不支持的影片音轨时自动软解，解决这类 DTS/AC3 片源“有画面没声音”的问题
+
+### 界面与体积
+
+- Apple 风格极简界面：大标题、内容优先封面、悬浮玻璃页签/迷你播放器、自动弹性的文件夹列表
+- 自研「圆角律动 · 暮色」自适应图标：炭黑暖底 + 琥珀柔光 + 7 根圆角声柱，含 monochrome 主题图标层
+- 暮色（默认，炭黑 + 琥珀橙）/ 晨光（纯白 + 玫红）两套主题
+- R8 代码压缩 + 资源压缩 Release 构建：完整功能 APK 约 **9.17 MB**（含四 ABI 的 FFmpeg 音频解码库；不含该库时约 3.2 MB）
+- 无广告、无统计 SDK、无第三方追踪
+
+## 界面截图
+
+> 截图来自开发测试网盘，仅用于展示界面与交互。
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/01-music-folders.jpg" width="280" alt="音乐文件夹列表" /><br />
+      <sub><b>音乐页签</b> · 多文件夹列表，点进去看该文件夹的内容</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/02-music-library.jpg" width="280" alt="音乐文件夹详情" /><br />
+      <sub><b>文件夹详情</b> · 专辑架 + 歌曲列表，不再挂固定推荐封面</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/03-now-playing.jpg" width="280" alt="正在播放" /><br />
+      <sub><b>正在播放</b> · 模糊封面 + 同步歌词 + 系统字体 + 玻璃控制栏</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/04-video-folders.jpg" width="280" alt="视频文件夹列表" /><br />
+      <sub><b>视频页签</b> · 音乐与视频文件夹互相独立，可各自添加多个</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/05-video-posters.jpg" width="280" alt="视频列表封面帧" /><br />
+      <sub><b>视频库</b> · 自动获取真实封面帧，按需加载并本地缓存</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/06-video-subtitle.jpg" width="280" alt="视频字幕" /><br />
+      <sub><b>视频播放</b> · 自动匹配/本地选择字幕，叠加显示在画面上</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/07-video-landscape.jpg" width="280" alt="横屏播放" /><br />
+      <sub><b>横屏全屏</b> · 视频铺满，字幕与控制条叠加</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/08-hold-2x.jpg" width="280" alt="按住 2 倍快进" /><br />
+      <sub><b>按住 2× 快进</b> · 按住画面进入 2×，松开恢复原倍速</sub>
+    </td>
+  </tr>
+</table>
+
+## 快速开始
+
+### 1. 安装
+
+从 [GitHub Releases](https://github.com/planeHoles/mcloudmusic/releases/latest) 下载最新 `QuarkMedia-release-*.apk` 安装。要求 **Android 8.0（API 26）及以上**。
+
+APK 使用 debug keystore 签名（便于个人侧载与覆盖升级）。如需正式分发，请在 `android/app/build.gradle.kts` 配置你自己的 release keystore。
+
+### 2. 登录夸克网盘
+
+首次打开按提示选择：
+
+- **夸克 App 登录**：显示真实二维码，用手机夸克 App 扫码确认，App 每 2 秒轮询自动完成登录
+- **短信登录**：内嵌夸克短信登录页，输入手机号与验证码
+- **Cookie**：粘贴已登录网盘的 Cookie，校验后加密保存
+
+### 3. 添加文件夹
+
+- 进入「音乐」页签，点右上角 **＋** 选择夸克音乐文件夹；可重复添加多个
+- 进入「视频」页签，点右上角 **＋** 选择视频文件夹；无需先添加音乐
+- 在文件夹列表里点进去就是该文件夹的专辑/歌曲或视频；顶栏返回按钮回到文件夹列表
+- 文件夹卡片的 `…` 可重新同步或从列表移除（不会删除云盘文件）
+
+### 4. 播放
+
+- **音乐**：点歌曲开始播放，底部迷你播放器可进入「正在播放」；返回键会回到原来所在的文件夹/专辑
+- **视频**：点视频进入播放页；竖屏看详情/字幕/进度，点「横屏」全屏；按住画面 2× 快进，松开恢复
+
+## 从源码构建
+
+环境：JDK 17、Android SDK Platform 35、Build-Tools 35.0.0。
 
 ```bash
-git clone git@github.com:planeHoles/mcloudmusic.git
-cd mcloudmusic
-pnpm install
-pnpm dev            # Vite :5173 + API :4580
-# 或
-pnpm build && pnpm start   # 生产构建，http://127.0.0.1:4580
-pnpm test           # 9 个单元测试
+cd android
+
+# 运行 JVM 单元测试（30 项）
+./gradlew :app:testDebugUnitTest
+
+# Debug APK
+./gradlew :app:assembleDebug
+
+# Release APK（R8 + 资源压缩 + 已签名）
+./gradlew :app:assembleRelease
 ```
 
-默认从 `~/.quark-webdav/connection.txt` 的 **Navidrome** 段读取用户名/密码，不会读取或使用 WebDAV 段的密码。也可以复制 [.env.example](.env.example) 为 `.env` 或直接设置环境变量。
+产物位置：
 
-## 常驻部署（macOS LaunchAgent）
+- Debug：`android/app/build/outputs/apk/debug/app-debug.apk`
+- Release：`android/app/build/outputs/apk/release/app-release.apk`
 
-```bash
-export PATH="/opt/homebrew/opt/node/bin:$PATH"   # 使用 Node 24/26
-pnpm build
-./scripts/install-service.sh     # 复制产物到 ~/.mcloudmusic，并加载 LaunchAgent
-./scripts/expose-tailnet.sh      # tailscale serve --bg --http=4580 http://127.0.0.1:4580
-./scripts/uninstall-service.sh   # 仅移除 LaunchAgent，不动源码和收藏
-```
+当前版本：`v0.12.0` / `versionCode 23`。Release 体积 **9,168,926 字节（约 9.17 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
 
-- 默认服务标签：`com.mcloudmusic.service`，可用 `MCLOUD_SERVICE_LABEL` 覆盖。
-- 默认部署目录：`~/.mcloudmusic`，可用 `MCLOUD_DEPLOY_DIR` 覆盖。
-- `deploy/com.mcloudmusic.plist.template` 中的 Node 路径、部署目录与标签在安装时由脚本生成，不含任何本机用户名。
-- 部署目录默认选在用户主目录而不是 `~/Documents`：macOS 的 LaunchAgent 直接访问 Documents 下的脚本可能被 TCC 拦截。日志在 `~/.mcloudmusic/logs/`。
+## 为什么是 Cloud-native
 
-## 架构
+| 传统本地音乐/视频 App | QuarkMedia |
+|---|---|
+| 需要把文件下载/同步到手机 | 直接从云盘流式读取，不在手机存媒体文件 |
+| 占用几十 GB 本地存储 | 只存目录元数据索引和小体积封面/海报/歌词缓存 |
+| 需要电脑/NAS/内网穿透或 VPN | Android 直接连夸克接口，无后端依赖 |
+| 功能越堆越多，界面臃肿 | 只有登录、选文件夹、播放和必要设置 |
+| 开屏广告、推荐流、社交 | 没有广告、没有推荐、没有社区 |
+
+## 技术栈与架构
 
 ```text
-手机 Chrome / PWA
-   │  HTTP over Tailscale 私网（tailnet only）
-   ▼
-Tailscale Serve :4580
-   │
-   ▼
-mcloudmusic BFF（Node，127.0.0.1:4580）
-   ├── 静态资源 / PWA 壳
-   ├── /api/health    → Navidrome ping + Tailscale status + SQLite 曲库计数
-   ├── /api/home      → 编辑精选 / 最近入云 / 随机漫游 / 艺术家
-   ├── /api/search    → Subsonic search3
-   ├── /api/album/:id → 专辑与曲目
-   ├── /api/cover/:id → 封面代理（按视口懒加载）
-   └── /api/stream/:id→ 音频流代理（保留 Range，不转码）
-                              │
-                              ▼
-                   Navidrome 127.0.0.1:4533
-                              │
-                              ▼
-                  网盘只读挂载（Fuse-T / rclone 等）
+Jetpack Compose (Material 3 + Liquid Glass Backdrop)
+  │
+  ├─ QuarkScreens / VideoScreens / FolderListScreens
+  │    └─ MusicNavigationState / VideoNavigationState（导航状态提升，播放返回不丢层级）
+  │
+  ├─ QuarkLibraryController / QuarkVideoController
+  │    └─ 多文件夹独立缓存索引（quark-index-<hash>.json / quark-video-index-<hash>.json）
+  │
+  ├─ QuarkClient (OkHttp + Cookie 轮转 + AES-256-GCM Keystore)
+  │    ├─ file/sort 分页、file/download 直链解析
+  │    ├─ 视频预览接口 → 640×360 海报帧
+  │    └─ 二维码登录（ZXing）与短信 WebView
+  │
+  └─ Media3 ExoPlayer
+       ├─ QuarkDataSource：20 MiB 定长 Range 分窗、seek 续传、401/403/412 重试
+       ├─ QuarkRenderersFactory：平台 MediaCodec 音频优先 + FFmpeg 音频软解兜底
+       ├─ 独立视频 ExoPlayer + Compose 字幕叠加层
+       └─ 前台 PlaybackService + MediaSession（音乐后台播放）
 ```
 
-## 重要边界（请先读）
+- 语言：Kotlin
+- UI：Jetpack Compose 1.9.4 / Material3 1.4.0 / Coil 2.7.0 / AndroidLiquidGlass Backdrop 1.0.0
+- 媒体：Media3 ExoPlayer 1.5.1 + Jellyfin Media3 FFmpeg decoder 1.5.0+1
+- 网络：OkHttp 4.12.0
+- 二维码：ZXing Core 3.5.3
+- 最低 Android 8.0（minSdk 26），targetSdk 35
+- 构建：AGP + Kotlin 2.2.21 / Compose Compiler；Release 开启 R8 minify 与 shrinkResources
 
-1. **这不是把 Tailscale VPN 嵌进 App 的版本**。手机仍需打开 Tailscale；本版本把链路状态、断线引导、重连与唤起 Tailscale 做成一体化体验。真正的单 App 内嵌 VPN 需要原生 Android 工程（`libtailscale`/`tsnet` + 鉴权密钥 + 本地代理，或 fork `tailscale-android`），详见 [调研报告](docs/RESEARCH.md)。
-2. **这是可安装的 PWA，不是 APK/IPA**。它提供浏览器级后台播放与 Media Session 锁屏控制，但 Android Auto、Chromecast、离线下载、系统级后台保活尚未实现。
-3. **Tempo 仍是可用的回退客户端**。本项目没有 fork 它的 Java/Kotlin 代码，而是复用同一套 Subsonic 后端；如要 fork Tempo，需遵守 GPL-3.0。
-4. **不转码**。当前直接流式传输原始音频（如 FLAC）。如要兼容更多编码或省流量，应安装 ffmpeg 或启用 Navidrome 转码。
-5. **不修改你的网盘、Navidrome 曲库或 Tailscale 账号**。部署只新增本地服务、LaunchAgent 与 tailnet Serve 映射。
+### 工程数据
 
-## Android 原生版：QuarkMedia（夸克网盘直连，v0.12.0）
+- Android JVM 单测：**30/30** 通过（`ModelsTest`、`QuarkModelsTest`、`LrcParserTest`、`VideoModelsTest`、`VideoSubtitleTest`、`QuarkRangeTest`、`LibraryFoldersTest`）
+- Android 仪器测试：`FfmpegSupportTest`（FFmpeg 加载 + DTS/DTS-HD/AC3/EAC3/TrueHD/AAC/FLAC/MP3 格式支持）、`PlaybackServiceTest`（MediaSession + ExoPlayer + 循环 HTTP WAV）通过
+- 模拟器冷启动（`am start -W`，同 AVD）：debug v0.10.4 中位数 657 ms → release v0.11.0 中位数 **259 ms**（约 2.5×，仅代表模拟器冷启动指标）
+- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.17 MB**（加入四 ABI FFmpeg 音频软解后的完整功能 Release）
 
-`android/` 是原生 Android 工程（Kotlin + Compose + Media3），当前只支持夸克网盘：
-
-- **完整登录**：默认「夸克 App 登录」实时生成真实二维码（`uop.quark.cn` token + `su.quark.cn/4_eMHBJ` 内容，ZXing 渲染），支持夸克 App 一键确认跳转、2 秒轮询换票、刷新二维码、保存到相册；「短信登录」使用桌面 UA WebView（响应式视口、intent 内嵌改写、Cookie 自动探测）；「Cookie」粘贴校验。三种方式最终都写入 Keystore AES-256-GCM 加密的 Cookie 存储。
-- **夸克直连**：目录完整分页 + 筛选（真实 `/music` 下 746 个歌手目录）；递归扫描写入本地 JSON 索引（元数据，不含 Cookie/直链）；专辑目录内 `cover.jpg` 与同名 `.lrc` 直接作为封面和同步歌词，缺失 `.lrc` 回退 LRCLIB；Media3 自定义 DataSource 按请求注入 Cookie/Referer/UA，401/403/412 刷新直链重试，并处理夸克 `__puus` Cookie 轮换。
-- **Tailscale 已删除**：`android/tailnet` Go 模块、`tailnet.aar`、Auth Key 设置与私有曲库界面全部移除；APK 无 `libgojni.so`、无 VPN 权限，不再需要 Mac mini / Navidrome / BFF。
-- **Apple Music 风格界面**：资料库大标题、灰色搜索框、内容优先大封面、无衬线排版、玫红强调色、沉浸深色正在播放、白色玻璃控制 dock/按钮/滑杆、悬浮玻璃迷你播放器；支持暮色/纯白晨光/海雾三套主题（右上角「…」菜单切换）。
-- **视频页签（v0.9.0）**：底部悬浮玻璃页签「音乐 / 视频」。视频独立选择夸克文件夹并建立索引；支持真实网盘 MP4 播放、字幕（自动匹配同目录 srt/vtt/ass/ssa，也可选择本地字幕）、0.5×–2× 倍速、横竖屏切换、进度拖动与“下一个视频”。白色主题下视频库/播放页保持白色，仅视频画面区域为黑色。
-- **歌词字体与白色一致性（v0.9.0，v0.11.0 字体调整）**：v0.9.0 曾改用内置 LXGW WenKai Lite（霞鹜文楷）；v0.11.0 为精简体积移除内置字体，歌词与字幕改用 Android 系统默认字体。「正在播放」不再强制黑色，白色主题下为白色柔光模糊封面 + 深色文字 + 白瓷玻璃控制栏，暮色/海雾保持深色沉浸式风格。
-- **视频播放优化（v0.9.1）**：夸克 CDN 会对无限定终点的开放式 Range 请求限速到约 0.1 MB/s；播放器现改为定长 20 MiB 分片取流并设置更大缓冲（30–120 秒、128 MB），1080p 渤海小吏视频可连续流畅播放，拖动后重新定位也正常。该优化同时作用于夸克音乐流。
-- **多文件夹与独立页签（v0.10.0）**：移除音乐库顶部固定的推荐专辑大封面。音乐、视频各自显示已添加的文件夹列表，支持添加多个文件夹、点击进入该文件夹的专辑/歌曲或视频内容、单独重新同步或从列表移除（不删除网盘文件）。两个页签互不依赖，空状态下也能直接切换并添加视频，不再强制先添加音乐；旧单文件夹配置自动迁移，每个文件夹使用独立缓存索引。
-- **视频列表封面帧（v0.10.1）**：视频卡片不再只显示黑色占位；没有目录封面图时，自动通过夸克视频预览接口获取 640×360 服务端海报帧（WebP/PNG），只对可见卡片按需请求并缓存到本机 `filesDir/quark-video-posters/`，下次打开直接复用。目录内已有 `cover.*` 时仍优先使用目录封面。
-- **返回层级与菜单精简（v0.10.2）**：修复从播放界面退出后直接掉回顶层文件夹列表的问题。音乐与视频的导航状态提升到应用根节点，关闭「正在播放」后回到原来的专辑或文件夹详情；系统返回键按「专辑 → 文件夹详情 → 文件夹列表」逐级返回。三点菜单移除「海雾外观」与列表页重复的「添加音乐/视频文件夹」入口，只保留外观（暮色/晨光）、重新登录、退出登录。
-- **暮色图标与视频按住 2×（v0.10.3）**：应用图标替换为自研的「圆角律动 · 暮色」自适应图标（炭黑暖底 + 琥珀暖光 + 暖白到琥珀渐变的圆角声柱，含 monochrome 层与应用内品牌标记）。视频播放页新增按住加速手势：手指按在视频画面上进入 2× 快进，顶部显示「2× 快进中 · 松开恢复 1×」，松开后恢复原倍速。
-- **应用更名 QuarkMedia（v0.10.4）**：桌面显示名、应用内品牌字标、登录提示文案与二维码保存目录改为 QuarkMedia（相册目录 `Pictures/QuarkMedia`）。包名 `com.mcloudmusic.app`、SharedPreferences 名称与 Keystore 别名保持不变，已有安装可直接覆盖升级并保留登录态与文件夹配置。
-- **体积精简与性能（v0.11.0）**：开启 R8 混淆、资源压缩并移除 13.8 MB 内置字体（歌词/字幕改用 Android 系统默认字体）；Release APK 从 32.2 MB 降至 **3.2 MB**（3,324,685 字节，约 -90%）。模拟器冷启动 `am start -W` 中位数从 657 ms 降至 259 ms（约 2.5 倍）；覆盖升级保留登录与文件夹配置，音乐播放、系统字体歌词页、视频播放与按住 2× 均验证通过。
-- **图标留白修正（v0.11.1）**：圆角律动改为 7 根更粗的暖白→琥珀上下渐变色声柱，声波总宽从约 82% 收到 60%，左右各留 205 px（1024 画布）安全边距，整体居中；图标仍为暮色炭黑暖底 + 琥珀柔光，APK 约 3.26 MB。
-- **DTS / AC3 无声修复（v0.12.0）**：《沉默的羔羊》4K MKV 有 7 条音轨（2 条 DTS-HD MA 5.1 + 4 条 Dolby Digital AC3 + 评论轨）；手机没有 DTS/AC3 硬解时 ExoPlayer 会跳过音轨只剩画面。接入 Media3 FFmpeg 音频解码扩展（DTS/DTS-HD、AC3/EAC3、TrueHD/MLP、AAC、FLAC、MP3 软解），平台解码器仍优先，FFmpeg 仅作兜底；Release APK 约 9.17 MB，仍低于 10 MB。
-- **已验证（v0.8.0–v0.12.0 模拟器）**：全新安装后真实二维码生成（解码内容为 `su.quark.cn/4_eMHBJ?client_id=532&ssb=weblogin&token=...`）、等待轮询无错误、短信 WebView 真实登录页正常渲染、Cookie 表单正常、二维码保存到相册成功；调试注入有效登录态后自动进入文件夹选择器 → 选择 `/music` → 扫描 1835 首歌曲 → 进入「资料库」。v0.9.0 实测真实夸克 `/reddit` 视频 7.2MB MP4 播放成功，选择本地 `demo.srt` 后字幕叠加渲染、1.5× 倍速与横屏 2400×1080 切换均通过；白色主题正在播放页浅色玻璃 + 霞鹜文楷歌词正常。v0.9.1 实测渤海小吏 1080p 视频（2.27 Mbps 与 3.09 Mbps）从 0:00 连续播放到 0:57 / 0:42 无缓冲，拖动到 55:27 后继续平稳推进。v0.10.0 验证旧配置自动迁移、音乐列表同时显示 `music`（1835 首）和 `A-Lin`（5 首）且点进无固定大封面，视频列表同时显示 `渤海小吏`（16 个）和 `reddit`（1 个）；全新安装后不添加音乐、直接在视频页签添加 `reddit` 成功并正常播放。v0.10.1 实测 `渤海小吏` 视频列表显示 16 个不同视频画面封面帧，滚动后全部 16 张海报缓存到本机，无错误。v0.10.2 验证从 `A-Lin` 文件夹点歌进入「正在播放」后返回仍是 `A-Lin` 文件夹详情，再次返回才回文件夹列表；从专辑进入播放后返回依次为专辑详情 → `A-Lin` 文件夹详情 → 文件夹列表；三点菜单只剩暮色/晨光外观、重新登录、退出登录。v0.10.3 验证新暮色图标在应用抽屉正常显示；reddit 视频按住画面出现「2× 快进中 / 松开恢复 1×」提示，进度从约 0:03 加速到 0:17，松开后提示消失、恢复 1× 并播放到 0:25/0:26，无错误。v0.10.4 验证覆盖安装成功，应用抽屉名称与 `aapt2` 均显示 `QuarkMedia`，新暮色图标正常、原登录与文件夹配置保留。v0.11.0 验证 Release 覆盖安装成功、登录与文件夹保留；冷启动 3 次为 259/206/357 ms，中位数 259 ms（v0.10.4 debug 基线 687/657/650 ms，中位数 657 ms，约 2.5 倍）；真实夸克音乐《千寻》播放成功（MediaSession PLAYING，10.7s/缓冲 63s）、系统字体正在播放页正常；reddit 视频播放及按住 2×、松开恢复 1× 正常；无 FATAL/ClassNotFoundException/PlaybackException。v0.11.1 验证覆盖安装成功，应用抽屉中的 QuarkMedia 图标更新为 7 根居中声柱、两侧留白明显、无贴边；应用名称、登录与文件夹数据保持。v0.12.0 验证 FFmpeg 原生库正常加载（Lavc60.3.100），DTS、DTS-HD、AC3、EAC3、TrueHD、AAC、FLAC、MP3 均返回 FORMAT_HANDLED；PlaybackService/MediaController 仪器回归测试通过。Android JVM 单测 30/30 通过；Release APK 约 9.17 MB（9,168,926 字节）。
-- **仍需真机完成**：实际用手机夸克 App 扫码并确认（需要用户手机）、真实手机号短信验证码登录、已安装夸克 App 时的一键跳转确认；夸克接口为非官方接口，存在失效与风控风险。
-
-构建、登录实现与验证细节见 [Android 原生工程说明](android/README.md)。
-
-## 文档
-
-- [调研报告：pstack、Tempo、Tailscale 集成与架构取舍](docs/RESEARCH.md)
-- [设计方案：暮色唱片室视觉系统、信息架构与交互](docs/DESIGN.md)
-- [开发环境、部署、API 与验证记录](docs/DEVELOPMENT.md)
-- [会话交接文档（供 DSH Go 蜂群/手机端 Agent 接手）](docs/SESSION_HANDOFF.md)
-
-## 目录
+## 项目结构
 
 ```text
-mcloudmusic/
-├── src/                 React 19 + TypeScript 客户端
-│   ├── components/      首页、探索、我的、播放器、专辑抽屉、离线页
-│   ├── hooks/           链路检测、封面取色、PWA 安装
-│   ├── player/          播放队列与 Media Session
-│   └── styles.css       设计系统与响应式样式
-├── server/              Node BFF、Subsonic 客户端、配置、单元测试
-├── public/              PWA manifest、Service Worker、图标
-├── scripts/             图标生成、服务安装/卸载、Tailscale Serve
-├── deploy/              LaunchAgent 通用模板
-├── android/             原生 Android 工程（内嵌 tsnet + Media3）
-└── docs/                调研、设计、开发文档
+.
+├── android/                       Android 原生 App（主项目）
+│   ├── app/src/main/java/...      Kotlin 源码
+│   ├── app/src/test/...           JVM 单元测试（30 项）
+│   ├── app/src/androidTest/...    Android 仪器测试
+│   ├── app/proguard-rules.pro      Release R8 规则
+│   └── README.md                  Android 详细开发/验证记录
+├── docs/screenshots/              README 使用的实机截图
+├── docs/assets/                   图标等静态资源
+├── THIRD_PARTY_NOTICES.md         第三方组件与许可说明
+├── licenses/                      第三方许可证全文
+├── src/ · server/ · deploy/       早期 Web/PWA + BFF 实验（Android 不依赖，保留供参考）
+└── artifacts/                     本机构建产物（.gitignore，不进入 Git）
 ```
 
-## 致谢与许可
+> 仓库名仍为 `mcloudmusic`，这是项目早期作为“私有云音乐室 PWA”时的名字；当前 Android 应用名为 **QuarkMedia**，包名 `com.mcloudmusic.app` 保持不变以支持老版本覆盖升级。根目录的 Web/PWA 代码是历史实验，和 Android App 的构建、运行无关。
 
-- pstack：Lauren Tan（poteto）的工程工作流；DSH 适配版 `l246804/dsh-pstack`（MIT），内置 pstack `0.15.51`。
-- Tempo：`CappielloAntonio/tempo`（GPL-3.0），本项目的调研对象与回退客户端；v0.10.3 起 Android 应用图标与品牌标记均为自研资产，不再包含 Tempo 图标。历史 GPL-3.0 参考文本保留在 [licenses/TEMPO-GPL-3.0.txt](licenses/TEMPO-GPL-3.0.txt)。
-- Navidrome、Tailscale：本机基础设施，本项目只做只读集成。
-- 本项目自有代码采用 MIT License（未复制 Tempo 代码；Tempo 图标资产已不再包含）。
-- 听屿（Tingyu）：`halunhaku/tingyu`（MIT），夸克网盘目录读取、直链解析与网页登录流程的参考实现；归属与完整许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+## 已知限制与免责声明
+
+- **非官方接口**：本项目使用夸克网盘消费者接口（`file/sort`、`file/download` 等），与夸克官方无关，也没有官方授权；接口可能随时变更、限速或触发风控。请仅用自己的账号、自行评估风险。
+- **账号要求**：需要夸克网盘账号；部分清晰度、速度或转存能力可能受夸克会员权益和地区限制。本项目不提供任何绕过会员限制的功能。
+- **扫码/短信登录**：登录协议已实现，模拟器验证了二维码生成、WebView 渲染与 Cookie 校验；真实手机扫码确认、真实短信验证码需要用户在真机上完成。
+- **真实设备差异**：模拟器验证了真实夸克链接的播放、字幕、倍速、横屏、DTS/AC3 软解能力；不同厂商 ROM、网络和硬解能力可能影响体验。54 GB 的 4K HEVC 原片未在模拟器完整播放，仅解析原音轨并验证了设备端 FFmpeg 解码支持。
+- **本地占用**：媒体文件本体不下载；但会保存极小的目录索引 JSON、封面/海报/歌词缓存和本地设置，卸载或在设置里退出登录可清理。说“不占任何本地存储”指不占媒体文件空间，特此说明。
+- **视频功能范围**：视频仅在前台播放，无画中画/后台播放；多音轨默认由播放器自动选择，暂未提供手动音轨切换 UI（后续可以补）。画面目前不内置 HDR 色调映射，HDR 片源在部分设备上可能偏灰。
+- **遗留 Web/PWA**：根目录的 PWA/BFF 是早期实验版本，包含 Tailscale/Navidrome 历史实现，不作为本次 Android App 的功能承诺，构建 Android 不需要它。
+
+## 参与贡献
+
+欢迎 Issue 与 PR！提交前请：
+
+1. 不要提交 Cookie、Token、密码、私有网盘链接或真实个人媒体截图
+2. 运行 `cd android && ./gradlew :app:testDebugUnitTest` 与 `:app:assembleRelease` 确保通过
+3. 涉及播放/解码变更时尽量补充仪器测试或说明真机验证环境
+
+## License 与致谢
+
+- 本项目自有代码采用 **MIT License**，见 [LICENSE](LICENSE)。
+- 第三方组件、归属与许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [licenses/](licenses/)。
+- **重要**：Release APK 内置的 Jellyfin Media3 FFmpeg 音频解码库为 **GPL-3.0**（见 [licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt](licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt)）。因此分发包含该解码器的 APK 时，需要遵守 GPL-3.0（源码在本仓库及上游公开）；若不需要 DTS/AC3/TrueHD 软解，可移除 `org.jellyfin.media3:media3-ffmpeg-decoder` 依赖，APK 会回到约 3.2 MB。
+- 致敬与感谢：夸克网盘直连登录协议参考了 [Tingyu](https://github.com/halunhaku/tingyu)（MIT）；播放与 UI 建立在 AndroidX Media3、Jetpack Compose、Coil、OkHttp、ZXing、[AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) 和 [Jellyfin AndroidX Media](https://github.com/jellyfin/jellyfin-androidx-media) 之上。早期研究参考过 Tempo，但 Tempo 的代码与图标均已不再包含在本项目中。
+
+---
+
+## English
+
+**QuarkMedia** is a minimal, cloud-native Android music & video player that streams directly from your Quark Drive. Mobile data is cheap; phone storage is precious. Media files are never downloaded—only small metadata indexes and on-demand artwork/subtitle caches are kept locally. No NAS, no desktop server, no VPN. Just a clean Apple-inspired glass UI, multi-folder music and video libraries, synchronized lyrics, video subtitles, 0.5×–2× playback, press-and-hold 2× fast-forward, and DTS/AC3/TrueHD software audio fallback. Licensed MIT for original code; the bundled Jellyfin FFmpeg decoder is GPL-3.0.
+
+<div align="center">
+  <sub>QuarkMedia · 把云盘当硬盘，把手机还给生活。</sub>
+</div>
