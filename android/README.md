@@ -12,6 +12,8 @@ v0.10.1 为视频列表增加真实封面帧：没有目录封面图时，通过
 
 v0.10.2 修复播放返回层级：`MusicNavigationState` / `VideoNavigationState` 提升到 `MCloudRoot`，打开「正在播放」不再丢失当前文件夹/专辑状态；三点菜单移除「海雾外观」与文件夹列表里重复的添加文件夹入口。
 
+v0.10.3 换用自研「圆角律动 · 暮色」自适应图标（炭黑暖底 + 琥珀声柱），并提供视频按住 2× 快进、松开恢复原倍速的手势。
+
 原先的 Tailscale / 内嵌 tsnet / 私有 Navidrome 曲库路径已经删除：`android/tailnet` Go 模块、`libtailnet.aar`、Auth Key 设置、私有曲库界面与 Android 端 BFF 客户端均已移除。APK 不再包含 `libgojni.so`，体积从约 66 MB 降到约 22.7 MB，不再需要 Mac mini、Tailscale 或系统 VPN。根目录的 PWA/BFF 属于独立的 Web 版本，Android 端不再依赖它。
 
 ## 架构
@@ -183,6 +185,15 @@ cd android
   - 三点菜单仅显示：暮色外观、✓ 晨光外观、重新登录夸克…、退出夸克登录；无海雾、无添加音乐文件夹。截图：`v0102-menu-clean.png`。
   - 无 FATAL / PlaybackException；Android JVM 单测 30/30 通过。
 - APK：`com.mcloudmusic.app` versionName 0.10.2 / versionCode 18，31,912,180 字节，SHA-256 `dfa2af75840886b1d108198004de58bab4a82ded7181ed6dbef4034bcdb30b9a`。
+
+## v0.10.3 暮色图标与视频按住 2× 验证
+
+- 图标：选用「圆角律动 / Soft Capsules」的暮色配色方案（琥珀暖光）。背景从炭黑 `#0C0B0F` 渐变到暖棕 `#351C16`，中心带琥珀 `#F2A65A` 柔光；声柱从暖白 `#FFF7EC` 经 `#F8D6A3` 过渡到琥珀金 `#F2A65A`；共 11 根圆角声柱。输出 5 档密度自适应图标层：`ic_launcher_background.png`（不透明渐变）、`ic_launcher_foreground.png`（透明底声柱 + 柔光）、`ic_launcher_monochrome.png`（白声柱透明底）、`ic_launcher.png`（兼容用 squircle）以及 `drawable-nodpi/app_mark.png`；`BrandMark` 改为使用 `app_mark`，移除原 `tempo_icon.png`。
+- 视频按住 2×：`VideoPlayerScreen` 增加 `holdingFast` 状态，`LaunchedEffect(exoPlayer, speed, holdingFast)` 设置 `setPlaybackSpeed(if (holdingFast) 2.0f else speed)`；竖屏视频区与横屏视频中部（避开顶栏和底部控制条）使用 `pointerInput` + `detectTapGestures(onPress = { onHoldChanged(true); tryAwaitRelease(); finally onHoldChanged(false) })`。按住时顶部显示 `HoldSpeedHint`：「2× 快进中 · 松开恢复 1×」（若先前选了其他倍速则显示对应恢复值）。
+- 模拟器实测（Android 16，暮色主题）：应用抽屉与主屏幕显示新的暮色圆角声柱图标；视频播放页按住画面后 UI 出现「2× 快进中 / 松开恢复 1×」，进度从约 0:03 加速到 0:17；松手后提示消失、倍速恢复 1×、播放到 0:25/0:26；无 FATAL/PlaybackException。截图：`v0103-launcher.png`、`v0103-hold-2x.png`。
+- 图标方案板与三套暮色配色（琥珀暖光 / 余烬红陶 / 奶油炭黑）保存在本机 `artifacts/design/dusk-capsule-board.png`（不入 Git）。
+- Android JVM 单测 30/30 通过。
+- APK：`com.mcloudmusic.app` versionName 0.10.3 / versionCode 19，32,191,038 字节，SHA-256 `1022f000c70284c0ed3a2ea8ba5ce19d4c418a8d97401c36e0f775aea605b3ec`。
 
 ### 未在模拟器完成的部分（需要真实用户操作）
 

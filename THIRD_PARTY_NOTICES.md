@@ -32,18 +32,11 @@ powered by Backdrop from AndroidLiquidGlass:
 
 ## Tempo
 
-The Android launcher icon and in-app brand mark are copied from Tempo:
-
-- Project: <https://github.com/CappielloAntonio/tempo>
-- Author: CappielloAntonio
-- License: GNU General Public License v3.0 (GPL-3.0)
-- Source assets:
-  - `app/src/main/res/mipmap-*/ic_launcher*.png`
-  - `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`
-  - `drawable-nodpi/tempo_icon.png` (the official `ic_launcher.png`, used in-app as the brand mark)
-- The icon assets are unmodified. If you redistribute mcloudmusic, the GPL-3.0
-  terms for these icon assets apply; the full license text is in
-  [`licenses/TEMPO-GPL-3.0.txt`](licenses/TEMPO-GPL-3.0.txt).
+Tempo is only referenced as a research subject and fallback client. Its icon
+and code are no longer included in the Android app: as of v0.10.3 the launcher
+icon and in-app brand mark are original assets (the "Soft Capsules" Dusk icon).
+The historical GPL-3.0 reference text remains in
+`licenses/TEMPO-GPL-3.0.txt`.
 
 ## Tingyu (听屿)
 

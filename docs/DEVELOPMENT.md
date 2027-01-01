@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.10.2，versionCode 18，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 31.9 MB（31,912,180 字节）。
+APK 审计：`com.mcloudmusic.app`，versionName 0.10.3，versionCode 19，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 32.2 MB（32,191,038 字节）。
 
 ### 8.3 模拟器实测
 
@@ -343,6 +343,10 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.10.2，versionCode 18，minSd
   - 菜单精简：`AppThemeMenuModes` 仅保留暮色/晨光，三处三点菜单不再显示海雾（旧 `ocean` 配置解析保留兼容）；文件夹列表页菜单去掉重复的「添加音乐/视频文件夹…」，详情页没有 ＋ 按钮因此保留「添加其他音乐/视频文件夹…」。
   - 模拟器实测：`A-Lin` 文件夹点《千寻》→ 迷你播放器 → 正在播放 → 返回后仍是 `A-Lin` 文件夹详情（5 首歌曲），再返回才回列表；进入专辑《千古玦尘 电视剧影视原声带》播放 → 返回依次为专辑详情 → `A-Lin` 文件夹详情 → 文件夹列表；三点菜单仅显示暮色外观、✓ 晨光外观、重新登录夸克…、退出夸克登录。无 FATAL/PlaybackException；单测 30/30。截图：`v0102-back-to-album.png`、`v0102-back-to-folder.png`、`v0102-back-to-list.png`、`v0102-menu-clean.png`。
   - APK `mcloudmusic-debug-0.10.2.apk`：31,912,180 字节，SHA-256 `dfa2af75840886b1d108198004de58bab4a82ded7181ed6dbef4034bcdb30b9a`。
+- **v0.10.3 自研暮色图标 + 视频按住 2×**：
+  - 用户选定「圆角律动」结构，反馈原配色与默认暮色主题不一致并要求去掉黑色硬线、使用声波与渐变。生成三套暮色配色（琥珀暖光 / 余烬红陶 / 奶油炭黑），落地「琥珀暖光」：炭黑 `#0C0B0F → #1A1213 → #351C16` 渐变 + 琥珀 `#F2A65A` 中心柔光；11 根圆角声柱 `#FFF7EC → #F8D6A3 → #F2A65A`；输出自适应图标 background/foreground/monochrome 五档密度与 legacy ic_launcher，`drawable-nodpi/app_mark.png` 替换 `tempo_icon.png`，`BrandMark` 改为引用 `app_mark`；THIRD_PARTY_NOTICES 更新 Tempo 仅作研究/回退客户端，不再包含其图标资产。
+  - 视频按住 2×：`VideoPlayerScreen` 增加 `holdingFast`；竖屏视频区与横屏中部避开控件的区域用 `pointerInput` + `detectTapGestures(onPress=...)`，按下 `holdingFast=true`，`LaunchedEffect(exoPlayer, speed, holdingFast)` 设置 2×，`tryAwaitRelease()` 结束在 `finally` 置回 false，恢复用户之前选择的倍速；按住期间顶部显示 `HoldSpeedHint`「2× 快进中 · 松开恢复 1×」。
+  - 模拟器实测（Android 16 暮色主题）：新图标在应用抽屉正常显示（`v0103-launcher.png`）；reddit 视频播放页按住视频，界面显示「2× 快进中 / 松开恢复 1×」，进度约 0:03→0:17；松手后提示消失、控制条保持 1×，播放继续到 0:25/0:26，无错误（`v0103-hold-2x.png`）；单测 30/30。APK `mcloudmusic-debug-0.10.3.apk`：32,191,038 字节，SHA-256 `1022f000c70284c0ed3a2ea8ba5ce19d4c418a8d97401c36e0f775aea605b3ec`。
 
 **验证**
 

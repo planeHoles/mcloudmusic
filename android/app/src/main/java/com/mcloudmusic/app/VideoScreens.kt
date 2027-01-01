@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -85,6 +87,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -724,6 +727,7 @@ private fun VideoPlayerScreen(
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     var speed by remember(video.id) { mutableStateOf(1.0f) }
+    var holdingFast by remember(video.id) { mutableStateOf(false) }
     var subtitlesOn by remember(video.id) { mutableStateOf(true) }
     var subtitleCues by remember(video.id) { mutableStateOf<List<SubtitleCue>>(emptyList()) }
     var localSubtitleUri by remember(video.id) { mutableStateOf<Uri?>(null) }
@@ -797,7 +801,9 @@ private fun VideoPlayerScreen(
             delay(250L)
         }
     }
-    LaunchedEffect(exoPlayer, speed) { exoPlayer.setPlaybackSpeed(speed) }
+    LaunchedEffect(exoPlayer, speed, holdingFast) {
+        exoPlayer.setPlaybackSpeed(if (holdingFast) 2.0f else speed)
+    }
     DisposableEffect(Unit) {
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
@@ -828,6 +834,12 @@ private fun VideoPlayerScreen(
     if (landscape) {
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             PlayerSurface(exoPlayer, Modifier.fillMaxSize())
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 60.dp, bottom = 150.dp)
+                    .holdForDoubleSpeed(video.id) { holdingFast = it },
+            )
             Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.82f)))))
             Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White) }
@@ -840,6 +852,12 @@ private fun VideoPlayerScreen(
                 VideoSubtitleOverlay(
                     text = cue.text,
                     modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 120.dp, end = 120.dp, bottom = 148.dp),
+                )
+            }
+            if (holdingFast) {
+                HoldSpeedHint(
+                    speed = speed,
+                    modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 54.dp),
                 )
             }
             VideoControlPanel(
@@ -869,10 +887,21 @@ private fun VideoPlayerScreen(
             CleanBackBar("视频", onBack)
             Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
                 PlayerSurface(exoPlayer, Modifier.fillMaxSize())
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .holdForDoubleSpeed(video.id) { holdingFast = it },
+                )
                 activeCue?.let { cue ->
                     VideoSubtitleOverlay(
                         text = cue.text,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp, vertical = 10.dp),
+                    )
+                }
+                if (holdingFast) {
+                    HoldSpeedHint(
+                        speed = speed,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
                     )
                 }
                 if (buffering && error == null) {
@@ -967,6 +996,41 @@ private fun PlayerSurface(player: ExoPlayer, modifier: Modifier = Modifier) {
         },
         update = { view -> view.player = player },
     )
+}
+
+private fun Modifier.holdForDoubleSpeed(videoId: String, onHoldChanged: (Boolean) -> Unit): Modifier =
+    pointerInput(videoId) {
+        detectTapGestures(
+            onPress = {
+                onHoldChanged(true)
+                try {
+                    tryAwaitRelease()
+                } finally {
+                    onHoldChanged(false)
+                }
+            },
+        )
+    }
+
+@Composable
+private fun HoldSpeedHint(speed: Float, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(999.dp),
+        color = Color.Black.copy(alpha = 0.62f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.FastForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("2× 快进中", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(6.dp))
+            Text("松开恢复 ${formatSpeed(speed)}", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp)
+        }
+    }
 }
 
 @Composable

@@ -26,14 +26,13 @@ import java.io.File
 internal const val QUARK_COVER_PREFIX = "quark-cover://"
 
 /**
- * Tempo's official launcher icon doubles as the in-app brand mark.
- * Icon assets are from CappielloAntonio/tempo (GPL-3.0); see
- * THIRD_PARTY_NOTICES.md and licenses/TEMPO-GPL-3.0.txt.
+ * App-owned brand mark: "Soft Capsules" in the Dusk palette — warm
+ * ivory-to-amber rounded sound bars on a charcoal/espresso gradient.
  */
 @Composable
 internal fun BrandMark(modifier: Modifier = Modifier) {
     Image(
-        painter = painterResource(R.drawable.tempo_icon),
+        painter = painterResource(R.drawable.app_mark),
         contentDescription = null,
         modifier = modifier,
     )
