@@ -6,8 +6,8 @@
 
 - 工作目录：`mcloudmusic/`
 - 私有仓库：`planeHoles/mcloudmusic`（private，`main`）
-- 当前版本：`v0.4.1`（Android 双来源：内嵌 Tailscale 私有曲库 + 夸克网盘直连；具体提交见 `git log`）
-- APK 产物（不入 Git）：`artifacts/android/mcloudmusic-debug-0.4.1.apk`（约 62 MB）
+- 当前版本：`v0.5.0`（Android 双来源：内嵌 Tailscale 私有曲库 + 夸克网盘直连；Liquid Glass 界面；具体提交见 `git log`）
+- APK 产物（不入 Git）：`artifacts/android/mcloudmusic-debug-0.5.0.apk`（约 63 MB）
 
 ## 2. 已完成
 
@@ -29,6 +29,7 @@
   - 真实 FLAC 直连播放通过：MediaSession `PLAYING`，position≈34s、buffered≈87s；「正在播放」加载并高亮同步歌词，封面为模糊背景，控件为半透明毛玻璃栏。
   - 修复夸克 `Set-Cookie: __puus` 轮换：直链下载响应后合并轮换 Cookie、更新内存并加密回写，否则 CDN 返回 HTTP 412。直链 401/403/412 自动刷新重试已实现。
   - v0.4.1 应用图标与顶部品牌标记替换为 Tempo 官方波形图标（珊瑚粉底 + 黑色均衡器条；来源 `CappielloAntonio/tempo`，GPL-3.0，完整许可文本见 `licenses/TEMPO-GPL-3.0.txt`）；Android JVM 单测 17/17 通过。
+  - v0.5.0 接入 `Kyant0/AndroidLiquidGlass`（`io.github.kyant0:backdrop:1.0.0`，Apache-2.0）：升级 Kotlin 2.2.21 + Compose 1.9.4 + Material3 1.4.0；底部迷你播放器、Now Playing 控制 dock/圆形按钮/滑杆/来源胶囊全部使用 Backdrop blur + lens 折射；真实夸克 FLAC 播放与同步歌词回归通过，无 Shader/RenderEffect 错误。
 
 ## 3. 当前未解决问题
 
@@ -71,7 +72,7 @@ cd mcloudmusic/android
 
 # 真实 BFF/真实 FLAC 的 debug harness
 adb reverse tcp:4580 tcp:4580
-adb install -r ../artifacts/android/mcloudmusic-debug-0.4.1.apk
+adb install -r ../artifacts/android/mcloudmusic-debug-0.5.0.apk
 adb shell am start -n com.mcloudmusic.app/.MainActivity --ez dev_local_bff true
 ```
 

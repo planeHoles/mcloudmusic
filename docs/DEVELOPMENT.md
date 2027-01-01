@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.4.1，versionCode 8，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
+APK 审计：`com.mcloudmusic.app`，versionName 0.5.0，versionCode 9，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
 
 ### 8.3 模拟器实测
 
@@ -283,6 +283,11 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.4.1，versionCode 8，minSdk 
 - 封面与歌词：`QuarkAssets` 在可见时按需下载 `cover.jpg` / `.lrc` 并按 FID 缓存；`LrcParser` 支持 `[mm:ss]`、`[mm:ss.xx]`、`[mm:ss.xxx]`、一行多时间戳、`[offset]` 与纯文本回退；没有本地 `.lrc` 时调用 LRCLIB 搜索匹配。无封面时使用唱片风格占位图。
 - 新「正在播放」布局：封面放大、缩放并高斯模糊为全屏背景，叠加四段深墨竖向渐变与暖色径向光保证对比度；顶部为紧凑封面+标题+来源胶囊；歌词区当前行白色加粗 21sp + 琥珀色短线，非当前行 42% 透明度，随播放自动滚动到居中位置；底部为半透明圆角控制栏 + 自绘圆形滑块和渐隐轨道。无歌词时显示大封面与空状态。
 - 图标：v0.4.0 曾使用自绘暖橙唱片；**v0.4.1 已按用户要求替换为 Tempo 官方图标**（珊瑚粉圆底 + 黑色均衡器波形，来自 `CappielloAntonio/tempo` 的 `mipmap-*/ic_launcher*.png` 与 adaptive XML，含 monochrome 层），App 内 `BrandMark` 直接使用 Tempo 官方 `ic_launcher.png`。图标资产未修改；Tempo 为 GPL-3.0，归属与完整许可文本见根目录 `THIRD_PARTY_NOTICES.md` 与 `licenses/TEMPO-GPL-3.0.txt`。
+- **v0.5.0 Liquid Glass 界面**：接入 `Kyant0/AndroidLiquidGlass` 的 `io.github.kyant0:backdrop:1.0.0`（Apache-2.0）；升级 Android 工具链为 Kotlin `2.2.21`、Compose UI/foundation `1.9.4`、Material3 `1.4.0`（仍使用 AGP 8.8.0 / Gradle 8.10.2 / compileSdk 35）。新增 `LiquidGlassUi.kt`：
+  - `LiquidGlassMiniPlayer`：底部迷你播放器由不透明底栏改为悬浮胶囊（左右各 14dp 边距、`navigationBarsPadding`），`LayerBackdrop` 记录 LazyColumn 内容，`drawBackdrop` 叠加 vibrancy + blur + `lens`（API 33+）+ `Highlight` + `Shadow`；底色 `0xF2121118`（约 94% 墨色）以保证叠加在滚动列表文字上时仍清晰，边缘保留玻璃高光与折射。
+  - `NowPlaying`：封面/渐变背景层通过 `glassBackdropSource` 记录；底部控制 dock 使用 `liquidGlassDock`；上一首/播放暂停/下一首为玻璃圆钮（`liquidGlassOrb`，播放键带暖橙表面色）；进度条轨道为 `liquidGlassTrack`，滑块为带色散 `lens` 的玻璃圆钮（中心琥珀点）；顶部来源胶囊为 `liquidGlassPill`。
+  - 曲库、专辑详情、夸克曲库与夸克专辑详情均把内容滚动到玻璃迷你播放器后方，并以 108dp 底部内边距保证最后一条内容可滚动到播放器上方。
+  - 模拟器实测：真实夸克 FLAC 继续播放（MediaSession `PLAYING`、position≈31s、buffered≈87s），「正在播放」同步歌词高亮、玻璃 dock/按钮/滑杆渲染正常，无 `RenderEffect`/`RuntimeShader`/崩溃；曲库与专辑页的悬浮玻璃播放器可折射下方专辑封面与列表。归属文本见 `THIRD_PARTY_NOTICES.md` 与 `licenses/ANDROID_LIQUID_GLASS-APACHE-2.0.txt`。
 
 **验证**
 

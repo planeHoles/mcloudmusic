@@ -798,29 +798,31 @@ private fun LibraryScreen(
     onOpenNowPlaying: () -> Unit,
     onOpenSourcePicker: () -> Unit,
 ) {
-    Scaffold(
-        containerColor = Ink,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            MCloudTopBar(
-                statusText = statusText,
-                statusOk = statusOk,
-                onSettings = onSettings,
-                sourceLabel = "来源 · 私有库 ⇄",
-                onSource = onOpenSourcePicker,
-            )
-        },
-        bottomBar = {
-            if (playerState.title != null) {
-                MiniPlayer(state = playerState, onToggle = onTogglePlay, onOpen = onOpenNowPlaying)
-            }
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
+    val glassBackdrop = rememberGlassBackdrop()
+    Box(modifier = Modifier.fillMaxSize().background(Ink)) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                MCloudTopBar(
+                    statusText = statusText,
+                    statusOk = statusOk,
+                    onSettings = onSettings,
+                    sourceLabel = "来源 · 私有库 ⇄",
+                    onSource = onOpenSourcePicker,
+                )
+            },
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding().glassBackdropSource(glassBackdrop),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 10.dp,
+                    bottom = if (playerState.title != null) 108.dp else 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
             item {
                 EmbeddedStatusCard(status = status, health = health, onRefresh = onRefresh, devLocalBff = devLocalBff)
             }
@@ -932,6 +934,19 @@ private fun LibraryScreen(
                     }
                 }
             }
+            }
+        }
+        if (playerState.title != null) {
+            LiquidGlassMiniPlayer(
+                state = playerState,
+                backdrop = glassBackdrop,
+                onToggle = onTogglePlay,
+                onOpen = onOpenNowPlaying,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+            )
         }
     }
 }
@@ -1091,52 +1106,6 @@ private fun TrackRow(song: Song, baseUrl: String, active: Boolean, onClick: () -
 }
 
 @Composable
-internal fun MiniPlayer(state: PlayerSnapshot, onToggle: () -> Unit, onOpen: () -> Unit) {
-    val fraction = if (state.duration > 0L) (state.currentTime.toFloat() / state.duration.toFloat()).coerceIn(0f, 1f) else 0f
-    Surface(
-        color = Color(0xF015151A),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-        modifier = Modifier.clickable(onClick = onOpen),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.08f))) {
-                Box(modifier = Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Accent))
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Artwork(
-                    model = state.artworkUrl,
-                    contentDescription = null,
-                    modifier = Modifier.size(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(state.title.orEmpty(), color = Warm, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(state.artist.orEmpty(), color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                IconButton(
-                    onClick = onToggle,
-                    modifier = Modifier.size(42.dp).clip(CircleShape).background(Accent),
-                ) {
-                    if (state.buffering) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFF1B1208), strokeWidth = 2.dp)
-                    } else {
-                        Icon(
-                            if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (state.isPlaying) "暂停" else "播放",
-                            tint = Color(0xFF1B1208),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun AlbumCard(album: Album, baseUrl: String, onClick: () -> Unit) {
     Column(
         modifier = Modifier
@@ -1187,19 +1156,23 @@ private fun AlbumDetailScreen(
 ) {
     BackHandler(onBack = onBack)
     val album = detail.album
-    Scaffold(
-        containerColor = Ink,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { MCloudTopBar("专辑", true, onBack = onBack) },
-        bottomBar = {
-            if (playerState.title != null) MiniPlayer(state = playerState, onToggle = onTogglePlay, onOpen = onOpenNowPlaying)
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+    val glassBackdrop = rememberGlassBackdrop()
+    Box(modifier = Modifier.fillMaxSize().background(Ink)) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = { MCloudTopBar("专辑", true, onBack = onBack) },
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding().glassBackdropSource(glassBackdrop),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 12.dp,
+                    bottom = if (playerState.title != null) 108.dp else 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             item {
                 Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     val cover = MCloudApi.coverUrl(baseUrl, album.coverArt, 800)
@@ -1238,6 +1211,19 @@ private fun AlbumDetailScreen(
                     onClick = { onPlay(detail.songs, index) },
                 )
             }
+            }
+        }
+        if (playerState.title != null) {
+            LiquidGlassMiniPlayer(
+                state = playerState,
+                backdrop = glassBackdrop,
+                onToggle = onTogglePlay,
+                onOpen = onOpenNowPlaying,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+            )
         }
     }
 }
@@ -1290,9 +1276,11 @@ private fun NowPlayingScreen(
     }
     val durationSeconds = maxOf(state.duration / 1000f, 1f)
     val hasLyrics = lines.isNotEmpty()
+    val glassBackdrop = rememberGlassBackdrop()
     Box(modifier = Modifier.fillMaxSize().background(Ink)) {
         // When lyrics are shown, the cover becomes the room: blurred, scaled
         // and dimmed with a warm ink scrim so the current line stays readable.
+        Box(modifier = Modifier.fillMaxSize().glassBackdropSource(glassBackdrop)) {
         if (state.artworkUrl != null) {
             Artwork(
                 model = state.artworkUrl,
@@ -1327,6 +1315,7 @@ private fun NowPlayingScreen(
                 .fillMaxSize()
                 .background(Brush.radialGradient(listOf(Accent.copy(alpha = 0.10f), Color.Transparent))),
         )
+        }
         Column(
             modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp),
         ) {
@@ -1339,12 +1328,8 @@ private fun NowPlayingScreen(
                 }
                 Text("NOW PLAYING", color = Warm.copy(alpha = 0.64f), fontSize = 9.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color.Black.copy(alpha = 0.26f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                ) {
-                    Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.liquidGlassPill(glassBackdrop).clip(RoundedCornerShape(999.dp))) {
+                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(if (state.source == SOURCE_QUARK) Accent else Good))
                         Spacer(Modifier.width(6.dp))
                         Text(
@@ -1459,11 +1444,11 @@ private fun NowPlayingScreen(
                 ErrorCard(state.error)
                 Spacer(Modifier.height(8.dp))
             }
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = Ink.copy(alpha = 0.56f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.11f)),
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassDock(glassBackdrop)
+                    .clip(RoundedCornerShape(30.dp)),
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Slider(
@@ -1479,26 +1464,33 @@ private fun NowPlayingScreen(
                         thumb = {
                             Box(
                                 modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(Accent),
-                            )
+                                    .size(22.dp)
+                                    .liquidGlassOrb(glassBackdrop, surface = Color.White.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Accent),
+                                )
+                            }
                         },
                         track = { sliderState ->
                             val fraction = (sliderState.value / durationSeconds).coerceIn(0f, 1f)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Warm.copy(alpha = 0.16f)),
+                                    .height(8.dp)
+                                    .liquidGlassTrack(glassBackdrop),
+                                contentAlignment = Alignment.CenterStart,
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth(fraction)
-                                        .fillMaxHeight()
+                                        .fillMaxHeight(0.5f)
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(Brush.horizontalGradient(listOf(Accent, Color(0xFFE8674F)))),
+                                        .background(Brush.horizontalGradient(listOf(Accent.copy(alpha = 0.95f), Color(0xFFE8674F).copy(alpha = 0.95f)))),
                                 )
                             }
                         },
@@ -1516,13 +1508,20 @@ private fun NowPlayingScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
+                        LiquidGlassIconButton(
+                            backdrop = glassBackdrop,
+                            onClick = onPrevious,
+                            modifier = Modifier.size(52.dp),
+                            surface = Color.White.copy(alpha = 0.08f),
+                        ) {
                             Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", tint = Warm, modifier = Modifier.size(32.dp))
                         }
                         Spacer(Modifier.width(22.dp))
-                        IconButton(
+                        LiquidGlassIconButton(
+                            backdrop = glassBackdrop,
                             onClick = onToggle,
-                            modifier = Modifier.size(60.dp).clip(CircleShape).background(Accent),
+                            modifier = Modifier.size(62.dp),
+                            surface = Accent.copy(alpha = 0.90f),
                         ) {
                             if (state.buffering) {
                                 CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color(0xFF1B1208), strokeWidth = 2.dp)
@@ -1536,7 +1535,12 @@ private fun NowPlayingScreen(
                             }
                         }
                         Spacer(Modifier.width(22.dp))
-                        IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
+                        LiquidGlassIconButton(
+                            backdrop = glassBackdrop,
+                            onClick = onNext,
+                            modifier = Modifier.size(52.dp),
+                            surface = Color.White.copy(alpha = 0.08f),
+                        ) {
                             Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", tint = Warm, modifier = Modifier.size(32.dp))
                         }
                     }

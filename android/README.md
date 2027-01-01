@@ -79,6 +79,7 @@ QuarkPlaybackFactory：仅对该请求注入 Cookie/Referer/UA；401/403/412 刷
 | `QuarkScreens.kt` | 夸克登录（WebView / Cookie）、文件夹选择器、扫描进度、曲库、专辑详情 |
 | `LyricsSupport.kt` | LRC 解析、夸克本地歌词优先的歌词仓库、LRCLIB 回退 |
 | `Branding.kt` | Tempo 品牌图标与封面/占位图组件（图标资产来自 Tempo，GPL-3.0，见根目录 `THIRD_PARTY_NOTICES.md`） |
+| `LiquidGlassUi.kt` | AndroidLiquidGlass（Backdrop 1.0.0，Apache-2.0）封装：悬浮玻璃迷你播放器、播放控制玻璃 dock、圆形玻璃按钮、玻璃滑杆轨道/滑块、来源玻璃胶囊 |
 | `PlayerConnection.kt` | Activity 侧 MediaController，把歌曲列表交给后台播放服务；支持 Navidrome 与 `quark://` |
 | `PlaybackService.kt` | Media3 `MediaSessionService` + ExoPlayer 前台服务；注入 `QuarkPlaybackFactory` |
 | `MCloudApi.kt` / `Models.kt` | 经回环代理访问 `/api/health`、`/api/home`、`/api/search` |
@@ -113,6 +114,7 @@ QuarkPlaybackFactory：仅对该请求注入 Cookie/Referer/UA；401/403/412 刷
 - JDK 17
 - Android SDK：Platform 35、Build-Tools 35.0.0、Platform-Tools
 - Android NDK（本次验证使用 r30 / `30.0.16248370`）
+- Android 端 Kotlin `2.2.21`、Compose `1.9.4`、Material3 `1.4.0`；Liquid Glass 依赖 `io.github.kyant0:backdrop:1.0.0`（Apache-2.0）
 
 ```bash
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
@@ -173,7 +175,7 @@ Debug 构建支持 `dev_local_bff` 启动参数：跳过 tsnet，直接访问经
 
 ```bash
 adb reverse tcp:4580 tcp:4580
-adb install -r ../artifacts/android/mcloudmusic-debug-0.4.1.apk
+adb install -r ../artifacts/android/mcloudmusic-debug-0.5.0.apk
 adb shell am start -n com.mcloudmusic.app/.MainActivity --ez dev_local_bff true
 ```
 
@@ -230,6 +232,7 @@ adb shell am start -n com.mcloudmusic.app/.MainActivity \
 - **v0.4.0 夸克网盘直连（模拟器 + 真实账号）**：真实 `/music` 根目录在文件夹选择器中显示（`music` 为 `file_type:0`），进入后分页取全 746 个歌手子目录；选择 `/music` 后首次全量扫描 2289 个目录、1835 首歌曲、1433 张专辑，0 个失败目录；曲库页与专辑详情显示来自网盘专辑目录的真实 `cover.jpg`；点播真实 FLAC 后 `dumpsys media_session` 为 `PLAYING`、position≈34s、buffered≈87s；「正在播放」加载目录内 `.lrc` 同步歌词并高亮当前行，封面作为模糊背景；MiniPlayer 与通知栏封面正常，无崩溃/ExoPlayer/HTTP 错误。测试过程中定位并修复夸克下载响应轮换 `__puus` 导致 CDN 返回 HTTP 412 的问题；旧 Cookie 仍留作目录读取但无法取直链，因此同时实现了 Set-Cookie 合并、内存更新与 Keystore 加密回写。
 - **v0.4.0 安全实测**：`shared_prefs/mcloud_secrets.xml` 中存在 `quark_cookie_v1` 密文项，检索不到 `__pus=` / `__puus=` 明文；记录中未打印 Cookie。
 - **v0.4.1 图标替换**：应用自适应图标改为 Tempo 官方图标（珊瑚粉底 + 黑色波形条，含 background/foreground/monochrome 三层），App 内顶部/加载页/装饰水印的 `BrandMark` 同步改为该图标；模拟器启动器实测图标显示正常。图标资产未修改，GPL-3.0 归属与完整文本见根目录 `THIRD_PARTY_NOTICES.md` 与 `licenses/TEMPO-GPL-3.0.txt`。
+- **v0.5.0 Liquid Glass 界面（模拟器实测）**：接入 `Kyant0/AndroidLiquidGlass` 的 `backdrop:1.0.0`，升级工具链到 Kotlin 2.2.21 + Compose 1.9.4 + Material3 1.4.0。底部迷你播放器改为悬浮玻璃胶囊（`LayerBackdrop` 记录滚动列表，叠加 vibrancy/blur/`lens`、高光与阴影边），在曲库/专辑详情中可透出并折射下方专辑封面与列表；「正在播放」的底部 dock、上一首/暂停/下一首圆形按钮、进度滑杆玻璃轨道与圆形滑块、来源胶囊全部使用 Backdrop。模拟器用真实夸克 FLAC 验证播放 `PLAYING`、同步歌词与所有玻璃控件正常渲染，无 RenderEffect/RuntimeShader 崩溃；为可读性把迷你播放器底色提高到 94% 墨色并加大模糊（避免列表文字透出重影），Now Playing dock 保持更通透的折射效果。归属与 Apache-2.0 全文见 `THIRD_PARTY_NOTICES.md` / `licenses/ANDROID_LIQUID_GLASS-APACHE-2.0.txt`。
 - **Keystore 加密实测**：输入测试用 Auth Key 与目标地址后，`shared_prefs/mcloud_secrets.xml` 中只有 IV+密文，搜索不到明文；重启 App 后可用同一 Keystore 密钥解密并自动重试。
 - **内嵌 tsnet 实测启动**：模拟器日志出现 `tsnet running state path .../files/tailnet/tailscaled.state`、`tsnet starting with hostname "mcloudmusic-android"`；使用故意无效的测试 key 时，控制面返回 `tailnet up: tsnet.Up: backend: invalid key: unable to validate API key`，App 正常显示错误且进程保持存活。
 - 模拟器验证中发现并修复了两个真实 Android 兼容问题：

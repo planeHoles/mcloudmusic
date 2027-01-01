@@ -1,5 +1,20 @@
 # Third-party notices
 
+## AndroidLiquidGlass (Backdrop)
+
+The Liquid Glass blur, lens refraction, highlight and shadow surfaces are
+powered by Backdrop from AndroidLiquidGlass:
+
+- Project: <https://github.com/Kyant0/AndroidLiquidGlass>
+- Author: Kyant0
+- Version: `io.github.kyant0:backdrop:1.0.0`
+- License: Apache License 2.0
+- Used in: `android/app/src/main/java/com/mcloudmusic/app/LiquidGlassUi.kt`
+  (bottom mini player, Now Playing dock, glass buttons, slider track/thumb and
+  source pill). The library is consumed as a Maven dependency; no library
+  source is copied into this repository.
+- License text: [`licenses/ANDROID_LIQUID_GLASS-APACHE-2.0.txt`](licenses/ANDROID_LIQUID_GLASS-APACHE-2.0.txt)
+
 ## Tempo
 
 The Android launcher icon and in-app brand mark are copied from Tempo:

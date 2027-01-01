@@ -913,21 +913,25 @@ private fun QuarkLibraryScreen(
                 album.tracks.any { it.title.contains(needle, ignoreCase = true) }
         }
     }
-    Scaffold(
-        containerColor = Ink,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        topBar = {
-            MCloudTopBar("夸克直连", true, sourceLabel = "来源 · 夸克网盘 ⇄", onSource = onOpenSourcePicker)
-        },
-        bottomBar = {
-            if (playerState.title != null) MiniPlayer(state = playerState, onToggle = onTogglePlay, onOpen = onOpenNowPlaying)
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+    val glassBackdrop = rememberGlassBackdrop()
+    Box(modifier = Modifier.fillMaxSize().background(Ink)) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+            topBar = {
+                MCloudTopBar("夸克直连", true, sourceLabel = "来源 · 夸克网盘 ⇄", onSource = onOpenSourcePicker)
+            },
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding().glassBackdropSource(glassBackdrop),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 10.dp,
+                    bottom = if (playerState.title != null) 108.dp else 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             if (needle.isEmpty()) {
                 item {
                     QuarkHeroCard(
@@ -1065,6 +1069,19 @@ private fun QuarkLibraryScreen(
                     )
                 }
             }
+            }
+        }
+        if (playerState.title != null) {
+            LiquidGlassMiniPlayer(
+                state = playerState,
+                backdrop = glassBackdrop,
+                onToggle = onTogglePlay,
+                onOpen = onOpenNowPlaying,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+            )
         }
     }
 }
@@ -1306,19 +1323,23 @@ private fun QuarkAlbumDetailScreen(
     onOpenNowPlaying: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    Scaffold(
-        containerColor = Ink,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        topBar = { MCloudTopBar("专辑", true, onBack = onBack) },
-        bottomBar = {
-            if (playerState.title != null) MiniPlayer(state = playerState, onToggle = onTogglePlay, onOpen = onOpenNowPlaying)
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+    val glassBackdrop = rememberGlassBackdrop()
+    Box(modifier = Modifier.fillMaxSize().background(Ink)) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+            topBar = { MCloudTopBar("专辑", true, onBack = onBack) },
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding().glassBackdropSource(glassBackdrop),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 10.dp,
+                    bottom = if (playerState.title != null) 108.dp else 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             item {
                 Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Artwork(
@@ -1347,6 +1368,19 @@ private fun QuarkAlbumDetailScreen(
             itemsIndexed(album.tracks, key = { index, song -> "album-${song.id}-$index" }) { index, song ->
                 QuarkAlbumTrackRow(song = song, number = index + 1, active = playerState.mediaId == song.id, onClick = { onPlay(album.tracks, index) })
             }
+            }
+        }
+        if (playerState.title != null) {
+            LiquidGlassMiniPlayer(
+                state = playerState,
+                backdrop = glassBackdrop,
+                onToggle = onTogglePlay,
+                onOpen = onOpenNowPlaying,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+            )
         }
     }
 }
