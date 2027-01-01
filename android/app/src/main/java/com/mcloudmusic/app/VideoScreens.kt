@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,6 +41,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Folder
@@ -79,6 +84,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -689,6 +695,7 @@ private fun VideoBadge(text: String) {
 }
 
 private val VIDEO_SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+private const val VIDEO_CONTROLS_AUTO_HIDE_MS = 3_000L
 
 private fun videoMediaItem(video: VideoItem): MediaItem =
     MediaItem.Builder()
@@ -738,12 +745,17 @@ private fun VideoPlayerScreen(
     var buffering by remember(video.id) { mutableStateOf(true) }
     var ended by remember(video.id) { mutableStateOf(false) }
     var error by remember(video.id) { mutableStateOf<String?>(null) }
+    var controlsVisible by remember(video.id) { mutableStateOf(true) }
+    var controlsInteraction by remember(video.id) { mutableIntStateOf(0) }
+    var speedMenuOpen by remember(video.id) { mutableStateOf(false) }
     val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             localSubtitleName = queryDisplayName(context, uri) ?: "本地字幕"
             localSubtitleUri = uri
             subtitlesOn = true
+            controlsVisible = true
+            controlsInteraction++
         }
     }
     val subtitleName = localSubtitleName ?: video.subtitleName
@@ -805,6 +817,33 @@ private fun VideoPlayerScreen(
     LaunchedEffect(exoPlayer, speed, holdingFast) {
         exoPlayer.setPlaybackSpeed(if (holdingFast) 2.0f else speed)
     }
+    // Keep controls on screen whenever playback is not actively running.
+    LaunchedEffect(playing, ended, error) {
+        if (!playing || ended || error != null) {
+            controlsVisible = true
+            controlsInteraction++
+        }
+    }
+    // Auto-hide the timeline, title bar and info panels after a short pause in playback.
+    LaunchedEffect(
+        video.id,
+        playing,
+        ended,
+        buffering,
+        error,
+        controlsVisible,
+        controlsInteraction,
+        speedMenuOpen,
+        holdingFast,
+    ) {
+        if (!controlsVisible || !playing || ended || buffering || error != null || speedMenuOpen || holdingFast) {
+            return@LaunchedEffect
+        }
+        delay(VIDEO_CONTROLS_AUTO_HIDE_MS)
+        if (controlsVisible && exoPlayer.isPlaying && !holdingFast && !speedMenuOpen) {
+            controlsVisible = false
+        }
+    }
     DisposableEffect(Unit) {
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
@@ -828,6 +867,24 @@ private fun VideoPlayerScreen(
         }
     }
 
+    fun showControls() {
+        controlsVisible = true
+        controlsInteraction++
+    }
+
+    fun onVideoTap() {
+        if (controlsVisible && exoPlayer.isPlaying) {
+            controlsVisible = false
+        } else {
+            showControls()
+        }
+    }
+
+    val landscapeSubtitleBottom by animateDpAsState(
+        targetValue = if (controlsVisible) 148.dp else 32.dp,
+        label = "subtitle-bottom",
+    )
+
     val activeCue = if (subtitlesOn) {
         subtitleCues.lastOrNull { position >= it.startMs && position < it.endMs }
     } else null
@@ -839,20 +896,37 @@ private fun VideoPlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = 60.dp, bottom = 150.dp)
-                    .holdForDoubleSpeed(video.id) { holdingFast = it },
+                    .holdForDoubleSpeed(
+                        videoId = video.id,
+                        onHoldChanged = { holdingFast = it },
+                        onTap = { onVideoTap() },
+                    ),
             )
-            Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.82f)))))
-            Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White) }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(video.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(video.collection, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.82f)))))
+            }
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White) }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(video.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(video.collection, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             activeCue?.let { cue ->
                 VideoSubtitleOverlay(
                     text = cue.text,
-                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 120.dp, end = 120.dp, bottom = 148.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 120.dp, end = 120.dp, bottom = landscapeSubtitleBottom),
                 )
             }
             if (holdingFast) {
@@ -861,24 +935,32 @@ private fun VideoPlayerScreen(
                     modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 54.dp),
                 )
             }
-            VideoControlPanel(
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp),
-                onDark = true,
-                position = position,
-                duration = duration,
-                playing = playing,
-                ended = ended,
-                buffering = buffering,
-                subtitlesOn = subtitlesOn,
-                hasSubtitle = hasSubtitle,
-                speed = speed,
-                landscape = true,
-                onSeek = { exoPlayer.seekTo(it) },
-                onTogglePlay = { togglePlay() },
-                onToggleSubtitle = { subtitlesOn = !subtitlesOn },
-                onSpeed = { speed = it },
-                onRotate = { toggleOrientation() },
-            )
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                VideoControlPanel(
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp),
+                    onDark = true,
+                    position = position,
+                    duration = duration,
+                    playing = playing,
+                    ended = ended,
+                    buffering = buffering,
+                    subtitlesOn = subtitlesOn,
+                    hasSubtitle = hasSubtitle,
+                    speed = speed,
+                    landscape = true,
+                    onSeek = { showControls(); exoPlayer.seekTo(it) },
+                    onTogglePlay = { showControls(); togglePlay() },
+                    onToggleSubtitle = { showControls(); subtitlesOn = !subtitlesOn },
+                    onSpeed = { showControls(); speed = it },
+                    onRotate = { showControls(); toggleOrientation() },
+                    onSpeedMenuExpanded = { speedMenuOpen = it },
+                )
+            }
             if (error != null) {
                 Text(error!!, color = Color(0xFFFFB4AB), fontSize = 13.sp, modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.65f)).padding(12.dp))
             }
@@ -891,7 +973,11 @@ private fun VideoPlayerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .holdForDoubleSpeed(video.id) { holdingFast = it },
+                        .holdForDoubleSpeed(
+                            videoId = video.id,
+                            onHoldChanged = { holdingFast = it },
+                            onTap = { onVideoTap() },
+                        ),
                 )
                 activeCue?.let { cue ->
                     VideoSubtitleOverlay(
@@ -912,8 +998,14 @@ private fun VideoPlayerScreen(
                     Text(error!!, color = Color(0xFFFFB4AB), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(20.dp).background(Color.Black.copy(alpha = 0.65f)).padding(10.dp))
                 }
             }
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            ) {
             Column(
-                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(video.title, color = Warm, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
@@ -931,7 +1023,7 @@ private fun VideoPlayerScreen(
                             Text(subtitleName ?: "支持 srt / vtt / ass / ssa", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         TextButton(
-                            onClick = { subtitlePicker.launch(arrayOf("*/*")) },
+                            onClick = { showControls(); subtitlePicker.launch(arrayOf("*/*")) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         ) {
                             Text(if (localSubtitleUri != null) "更换" else "选择字幕", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -951,11 +1043,12 @@ private fun VideoPlayerScreen(
                         hasSubtitle = hasSubtitle,
                         speed = speed,
                         landscape = false,
-                        onSeek = { exoPlayer.seekTo(it) },
-                        onTogglePlay = { togglePlay() },
-                        onToggleSubtitle = { subtitlesOn = !subtitlesOn },
-                        onSpeed = { speed = it },
-                        onRotate = { toggleOrientation() },
+                        onSeek = { showControls(); exoPlayer.seekTo(it) },
+                        onTogglePlay = { showControls(); togglePlay() },
+                        onToggleSubtitle = { showControls(); subtitlesOn = !subtitlesOn },
+                        onSpeed = { showControls(); speed = it },
+                        onRotate = { showControls(); toggleOrientation() },
+                        onSpeedMenuExpanded = { speedMenuOpen = it },
                     )
                 }
                 if (playlist.size > 1) {
@@ -964,7 +1057,7 @@ private fun VideoPlayerScreen(
                         val next = playlist[currentIndex + 1]
                         Text("下一个视频", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FieldFill).clickable { onSelectVideo(next) }.padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FieldFill).clickable { showControls(); onSelectVideo(next) }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Rounded.VideoLibrary, contentDescription = null, tint = Accent, modifier = Modifier.size(22.dp))
@@ -976,6 +1069,7 @@ private fun VideoPlayerScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -999,19 +1093,31 @@ private fun PlayerSurface(player: ExoPlayer, modifier: Modifier = Modifier) {
     )
 }
 
-private fun Modifier.holdForDoubleSpeed(videoId: String, onHoldChanged: (Boolean) -> Unit): Modifier =
-    pointerInput(videoId) {
+@Composable
+private fun Modifier.holdForDoubleSpeed(
+    videoId: String,
+    onHoldChanged: (Boolean) -> Unit,
+    onTap: () -> Unit,
+): Modifier {
+    val holdChanged by rememberUpdatedState(onHoldChanged)
+    val tap by rememberUpdatedState(onTap)
+    return pointerInput(videoId) {
         detectTapGestures(
             onPress = {
-                onHoldChanged(true)
-                try {
+                val downAt = SystemClock.uptimeMillis()
+                holdChanged(true)
+                val released = try {
                     tryAwaitRelease()
                 } finally {
-                    onHoldChanged(false)
+                    holdChanged(false)
+                }
+                if (released && SystemClock.uptimeMillis() - downAt < 300L) {
+                    tap()
                 }
             },
         )
     }
+}
 
 @Composable
 private fun HoldSpeedHint(speed: Float, modifier: Modifier = Modifier) {
@@ -1073,6 +1179,7 @@ private fun VideoControlPanel(
     onToggleSubtitle: () -> Unit,
     onSpeed: (Float) -> Unit,
     onRotate: () -> Unit,
+    onSpeedMenuExpanded: (Boolean) -> Unit = {},
 ) {
     val primary = if (onDark) Color.White else Warm
     val secondary = if (onDark) Color.White.copy(alpha = 0.62f) else Muted
@@ -1149,13 +1256,26 @@ private fun VideoControlPanel(
                     active = speed != 1.0f,
                     enabled = true,
                     onDark = onDark,
-                    onClick = { speedMenu = true },
+                    onClick = {
+                        onSpeedMenuExpanded(true)
+                        speedMenu = true
+                    },
                 )
-                DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                DropdownMenu(
+                    expanded = speedMenu,
+                    onDismissRequest = {
+                        speedMenu = false
+                        onSpeedMenuExpanded(false)
+                    },
+                ) {
                     VIDEO_SPEEDS.forEach { option ->
                         DropdownMenuItem(
                             text = { Text(if (option == speed) "✓ ${formatSpeed(option)}" else formatSpeed(option)) },
-                            onClick = { speedMenu = false; onSpeed(option) },
+                            onClick = {
+                                speedMenu = false
+                                onSpeedMenuExpanded(false)
+                                onSpeed(option)
+                            },
                         )
                     }
                 }
