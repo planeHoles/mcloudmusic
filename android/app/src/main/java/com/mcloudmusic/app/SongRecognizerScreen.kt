@@ -86,6 +86,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -94,10 +95,12 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private enum class RecognizerPhase { IDLE, LISTENING, RECOGNIZING, FOUND, NO_MATCH, ERROR }
+private enum class RecognizerPhase { IDLE, LISTENING, FOUND, NO_MATCH, ERROR }
 
 private const val RECORD_SAMPLE_RATE = 16_000
 private const val LISTEN_DURATION_MS = 10_000L
+private const val EARLY_ATTEMPT_SECONDS = 4
+private const val SECOND_ATTEMPT_SECONDS = 7
 
 @Composable
 internal fun SongRecognizerScreen(onClose: () -> Unit) {
@@ -114,6 +117,7 @@ internal fun SongRecognizerScreen(onClose: () -> Unit) {
     var phase by remember { mutableStateOf(RecognizerPhase.IDLE) }
     var level by remember { mutableFloatStateOf(0f) }
     var progress by remember { mutableFloatStateOf(0f) }
+    var matchingNow by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<RecognizedTrack?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -155,18 +159,19 @@ internal fun SongRecognizerScreen(onClose: () -> Unit) {
         errorMessage = null
         level = 0f
         progress = 0f
+        matchingNow = false
         try {
-            val pcm = recordMicrophoneSample(
-                durationMs = LISTEN_DURATION_MS,
+            val recognized = recordAndRecognize(
                 onLevel = { currentLevel, fraction ->
                     level = currentLevel
                     progress = fraction
                 },
+                onMatching = { matchingNow = it },
+                recognize = { samples -> ShazamRecognizer().recognize(samples, RECORD_SAMPLE_RATE) },
             )
+            matchingNow = false
             level = 0f
             progress = 1f
-            phase = RecognizerPhase.RECOGNIZING
-            val recognized = ShazamRecognizer().recognize(pcm, RECORD_SAMPLE_RATE)
             if (recognized == null) {
                 phase = RecognizerPhase.NO_MATCH
             } else {
@@ -179,6 +184,7 @@ internal fun SongRecognizerScreen(onClose: () -> Unit) {
             permissionGranted = false
             permissionDenied = true
         } catch (error: Throwable) {
+            matchingNow = false
             errorMessage = error.message?.takeIf { it.isNotBlank() } ?: "识别失败，请稍后再试"
             phase = RecognizerPhase.ERROR
         }
@@ -258,8 +264,12 @@ internal fun SongRecognizerScreen(onClose: () -> Unit) {
                 } else {
                     when (phase) {
                         RecognizerPhase.IDLE -> PreparingContent()
-                        RecognizerPhase.LISTENING -> ListeningContent(level = level, progress = progress, onCancel = onClose)
-                        RecognizerPhase.RECOGNIZING -> RecognizingContent()
+                        RecognizerPhase.LISTENING -> ListeningContent(
+                            level = level,
+                            progress = progress,
+                            matchingNow = matchingNow,
+                            onCancel = onClose,
+                        )
                         RecognizerPhase.NO_MATCH -> NotFoundContent(
                             title = "没有听清",
                             message = "请靠近音源、调大音量，保持环境安静后再试一次。",
@@ -298,7 +308,7 @@ private fun PreparingContent() {
 }
 
 @Composable
-private fun ListeningContent(level: Float, progress: Float, onCancel: () -> Unit) {
+private fun ListeningContent(level: Float, progress: Float, matchingNow: Boolean, onCancel: () -> Unit) {
     val transition = rememberInfiniteTransition(label = "listening-wave")
     val wavePhase by transition.animateFloat(
         initialValue = 0f,
@@ -344,8 +354,19 @@ private fun ListeningContent(level: Float, progress: Float, onCancel: () -> Unit
                 )
             }
         }
-        Text("正在聆听…", color = Warm, fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-        Text("请把手机靠近正在播放的音乐", color = Muted, fontSize = 14.sp)
+        Text(
+            if (matchingNow) "正在识别…" else "正在聆听…",
+            color = Warm,
+            fontSize = 27.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.4).sp,
+        )
+        Text(
+            if (matchingNow) "已捕捉到声音，正在比对音频指纹，没命中会继续听" else "请把手机靠近正在播放的音乐；会边听边识别",
+            color = Muted,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+        )
         Box(
             modifier = Modifier.width(210.dp).height(4.dp).clip(RoundedCornerShape(999.dp)).background(Hairline),
         ) {
@@ -370,20 +391,6 @@ private fun ListeningContent(level: Float, progress: Float, onCancel: () -> Unit
         ) {
             Text("取消", color = Warm, fontSize = 13.sp)
         }
-    }
-}
-
-@Composable
-private fun RecognizingContent() {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(
-            modifier = Modifier.size(128.dp).clip(CircleShape).background(Accent.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator(color = Accent, strokeWidth = 2.5.dp, modifier = Modifier.size(46.dp))
-        }
-        Text("正在识别…", color = Warm, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("正在比对音频指纹，请稍等片刻", color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -562,15 +569,18 @@ private fun ResultCard(track: RecognizedTrack) {
 }
 
 /**
- * Records [durationMs] of mono 16-bit PCM at 16 kHz (Shazam's native signature
- * rate). Audio stays in memory only for the duration of the lookup and is
- * never written to disk. Level callbacks are delivered on the main thread.
+ * Streams at most [LISTEN_DURATION_MS] of mono 16-bit PCM at 16 kHz from the
+ * microphone and makes progressive Shazam attempts while listening:
+ * first at ~4 s, again at ~7 s, and a final attempt with the full 10 s at the
+ * end. The first match stops recording immediately. Audio stays in memory
+ * only and is never written to disk.
  */
 @SuppressLint("MissingPermission")
-private suspend fun recordMicrophoneSample(
-    durationMs: Long,
+private suspend fun recordAndRecognize(
     onLevel: (level: Float, fraction: Float) -> Unit,
-): ShortArray = withContext(Dispatchers.IO) {
+    onMatching: (Boolean) -> Unit,
+    recognize: suspend (ShortArray) -> RecognizedTrack?,
+): RecognizedTrack? = withContext(Dispatchers.IO) {
     val minBuffer = AudioRecord.getMinBufferSize(
         RECORD_SAMPLE_RATE,
         AudioFormat.CHANNEL_IN_MONO,
@@ -589,16 +599,23 @@ private suspend fun recordMicrophoneSample(
         recorder.release()
         throw IllegalStateException("麦克风初始化失败")
     }
-    val totalSamples = (RECORD_SAMPLE_RATE.toLong() * durationMs / 1000L).toInt()
-    val output = ShortArray(totalSamples)
+    val totalSamples = (RECORD_SAMPLE_RATE.toLong() * LISTEN_DURATION_MS / 1000L).toInt()
+    val complete = ShortArray(totalSamples)
+    // Fixed early checkpoints: try at ~4 s, ~7 s, then once with the full 10 s.
+    val earlyCheckpoints = intArrayOf(
+        RECORD_SAMPLE_RATE * EARLY_ATTEMPT_SECONDS,
+        RECORD_SAMPLE_RATE * SECOND_ATTEMPT_SECONDS,
+    )
+    var checkpointIndex = 0
+    var read = 0
+    var lastLevelAt = 0L
+    var matched: RecognizedTrack? = null
     try {
         recorder.startRecording()
-        var read = 0
-        var lastLevelAt = 0L
-        while (read < totalSamples) {
+        while (matched == null && read < totalSamples) {
             currentCoroutineContext().ensureActive()
             val chunk = minOf(2048, totalSamples - read)
-            val count = recorder.read(output, read, chunk, AudioRecord.READ_BLOCKING)
+            val count = recorder.read(complete, read, chunk, AudioRecord.READ_BLOCKING)
             if (count <= 0) break
             read += count
             val now = SystemClock.elapsedRealtime()
@@ -606,19 +623,40 @@ private suspend fun recordMicrophoneSample(
                 lastLevelAt = now
                 var sumSquares = 0.0
                 for (index in read - count until read) {
-                    val value = output[index].toDouble() / 32768.0
+                    val value = complete[index].toDouble() / 32768.0
                     sumSquares += value * value
                 }
                 val rms = sqrt(sumSquares / count).toFloat()
-                val level = (rms * 4.5f).coerceIn(0f, 1f)
+                val levelValue = (rms * 4.5f).coerceIn(0f, 1f)
                 val fraction = (read.toFloat() / totalSamples).coerceIn(0f, 1f)
-                withContext(Dispatchers.Main.immediate) { onLevel(level, fraction) }
+                withContext(Dispatchers.Main.immediate) { onLevel(levelValue, fraction) }
+            }
+            while (matched == null && checkpointIndex < earlyCheckpoints.size && read >= earlyCheckpoints[checkpointIndex]) {
+                checkpointIndex++
+                matched = attemptRecognition(complete.copyOf(read), onMatching, recognize)
             }
         }
-        if (read <= 0) throw IllegalStateException("没有录到声音，请检查麦克风是否被占用")
-        output.copyOf(read)
+        if (matched == null && read > 0) {
+            val fraction = (read.toFloat() / totalSamples).coerceIn(0f, 1f)
+            withContext(Dispatchers.Main.immediate) { onLevel(0f, fraction) }
+            matched = attemptRecognition(complete.copyOf(read), onMatching, recognize)
+        }
+        matched
     } finally {
         runCatching { recorder.stop() }
         recorder.release()
+    }
+}
+
+private suspend fun attemptRecognition(
+    pcm: ShortArray,
+    onMatching: (Boolean) -> Unit,
+    recognize: suspend (ShortArray) -> RecognizedTrack?,
+): RecognizedTrack? {
+    withContext(Dispatchers.Main.immediate) { onMatching(true) }
+    return try {
+        recognize(pcm)
+    } finally {
+        withContext(NonCancellable + Dispatchers.Main.immediate) { onMatching(false) }
     }
 }
