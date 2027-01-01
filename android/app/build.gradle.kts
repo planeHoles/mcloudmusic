@@ -12,8 +12,8 @@ android {
         applicationId = "com.mcloudmusic.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.11.1"
+        versionCode = 23
+        versionName = "0.12.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -65,6 +65,8 @@ dependencies {
     implementation("androidx.media3:media3-session:1.5.1")
     implementation("androidx.media3:media3-common:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    // Software fallback audio decoders (DTS/DTS-HD, AC3/EAC3, TrueHD/MLP, ...)
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.zxing:core:3.5.3")

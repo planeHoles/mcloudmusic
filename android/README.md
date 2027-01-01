@@ -20,6 +20,8 @@ v0.11.0 精简安装包：R8 minify + shrinkResources + 已签名的 Release 构
 
 v0.11.1 修正圆角律动图标留白：由 11 根声柱改为 7 根更粗的圆角声柱，图标画布内声波总宽约 60%，左右各留约 205 px 安全边距；声柱渐变改为上下方向。
 
+v0.12.0 修复部分 MKV 只有画面没声音：接入 `org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1`，通过 `QuarkRenderersFactory` 在平台 MediaCodec 音频渲染器之后追加 FFmpeg 音频软解（DTS/DTS-HD、AC3/EAC3、TrueHD/MLP、AAC、ALAC、FLAC、MP3）。APK 约 9.17 MB，仍低于 10 MB。
+
 原先的 Tailscale / 内嵌 tsnet / 私有 Navidrome 曲库路径已经删除：`android/tailnet` Go 模块、`libtailnet.aar`、Auth Key 设置、私有曲库界面与 Android 端 BFF 客户端均已移除。APK 不再包含 `libgojni.so`，体积从约 66 MB 降到约 22.7 MB，不再需要 Mac mini、Tailscale 或系统 VPN。根目录的 PWA/BFF 属于独立的 Web 版本，Android 端不再依赖它。
 
 ## 架构
@@ -262,3 +264,21 @@ cd android
 - 模拟器验证（Android 16，覆盖安装 v0.11.0）：`QuarkMedia` 名称与新 7 柱图标在应用抽屉正常显示，两侧留白明显、无裁切；应用保持未运行、无播放活动。截图：`v0111-launcher.png`。
 - 构建：Release v0.11.1 / versionCode 22，`aapt2` 确认 `package: com.mcloudmusic.app`、`application-label:'QuarkMedia'`；Android JVM 单测 30/30 通过。
 - APK：`artifacts/android/QuarkMedia-release-0.11.1.apk`，3,257,729 字节（约 3.26 MB），SHA-256 `b814addcc0d10319e71e236d222c4dd2b89055c67449731791fe4f36142ca030`。
+
+
+## v0.12.0 DTS / AC3 无声修复
+
+- 现象与定位：用户截图中的《沉默的羔羊》4K UHD MKV（54,112,932,982 字节）在部分手机上播放有画面没声音。读取该 MKV 的 Matroska 头部 `Tracks` 元素确认共 7 条音轨：
+  - 轨 2：`A_DTS`，English DTS-HD Master Audio 5.1（48 kHz / 6ch / 24-bit）
+  - 轨 3：`A_DTS`，Mandarin DTS-HD Master Audio 5.1（重混东影新配上译）
+  - 轨 4：`A_AC3`，Mandarin Dolby Digital 5.1 @384kbps（上译国配）
+  - 轨 5/6：`A_AC3`，Mandarin Dolby Digital 2.0 @128kbps（八一/央视国配）
+  - 轨 7：`A_AC3`，English Dolby Digital 2.0 @64kbps Commentary
+  - 另有 8 条 PGS 图形字幕轨。
+  - 该手机缺少 DTS/AC3 硬解时，原播放器只保留平台 MediaCodec 音频渲染器，ExoPlayer 无可用音频解码器，于是视频正常播放但无声。
+- 修复：新增 `QuarkRenderersFactory`（继承 `DefaultRenderersFactory`），在 `buildAudioRenderers` 调用 super（平台 MediaCodec 优先）之后追加 `FfmpegAudioRenderer(eventHandler, eventListener, audioSink)`；`PlaybackService` 和 `VideoPlayerScreen` 的 `ExoPlayer.Builder` 均设置该 RenderersFactory。依赖 `org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1`（含 `libffmpegJNI.so`，FFmpeg `Lavc60.3.100`，四个 ABI）；原生库加载失败时 `runCatching { FfmpegLibrary.isAvailable() }` 安全退化，不影响普通 AAC/MP3 播放。
+- 仪器测试：新增 `androidTest/.../FfmpegSupportTest.kt`，在 Android 16 arm64 模拟器上加载 `libffmpegJNI.so`，`FfmpegAudioRenderer.supportsFormat` 对 DTS、DTS-HD、AC3、EAC3、TrueHD、AAC、FLAC、MP3 的 `RendererCapabilities.getFormatSupport` 全部为 `C.FORMAT_HANDLED`（原始返回值 172），测试 1/1 通过；原有 `PlaybackServiceTest`（MediaSession + ExoPlayer + 循环 HTTP WAV）回归 1/1 通过；JVM 单测 30/30 通过。
+- 体积：Release v0.12.0 / versionCode 23 为 **9,168,926 字节（约 9.17 MB）**，仍低于 10 MB；其中 4 个 ABI 的 `libffmpegJNI.so` 共约 5.9 MB（未压缩存储）。应用名仍 QuarkMedia，包名 `com.mcloudmusic.app`；图标沿用 v0.11.1 的 7 根极简暮色版。
+- 许可：FFmpeg/Media3 解码扩展为 GPL-3.0；新增 `licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt` 并在 `THIRD_PARTY_NOTICES.md` 说明。个人侧载无影响；公开分发 APK 需遵守 GPL-3.0。
+- 验证后应用已强制停止（无播放/音频输出）。注意：54 GB 4K HEVC 原片未在模拟器完整播放；已通过原文件音轨解析与设备端 FFmpeg 解码能力测试确认修复依据。
+- APK：`artifacts/android/QuarkMedia-release-0.12.0.apk`，SHA-256 `949d534e237f2df2542eecb1b41fe318909c17f5e9e752f8f624d63bf78f3992`。

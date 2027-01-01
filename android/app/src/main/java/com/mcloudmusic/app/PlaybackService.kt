@@ -30,6 +30,7 @@ class PlaybackService : MediaSessionService() {
         val exoPlayer = ExoPlayer.Builder(this)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
+            .setRenderersFactory(QuarkRenderersFactory(this))
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
         player = exoPlayer

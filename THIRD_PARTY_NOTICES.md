@@ -22,6 +22,20 @@ powered by Backdrop from AndroidLiquidGlass:
 - License: Apache License 2.0 (same license text as above)
 - Used for generating the Quark login QR code bitmap in `QuarkScreens.kt`.
 
+## Jellyfin Media3 FFmpeg decoder
+
+The software audio fallback in `QuarkRenderersFactory` uses Jellyfin's Media3
+FFmpeg decoder extension to decode DTS / DTS-HD, AC3, EAC3, TrueHD / MLP, AAC,
+ALAC, FLAC and MP3 when the Android device has no platform decoder:
+
+- Project: <https://github.com/jellyfin/jellyfin-androidx-media>
+- Artifact: `org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1`
+- Bundled native library: `libffmpegJNI.so` (FFmpeg `Lavc60.3.100`, arm64-v8a / armeabi-v7a / x86_64 / x86)
+- License: GNU General Public License v3.0 (GPL-3.0)
+- Used in: `android/app/src/main/java/com/mcloudmusic/app/QuarkRenderersFactory.kt`
+- License text: [`licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt`](licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt)
+- Note: Because this GPL-3.0 decoder is linked into the Release APK, redistribution of that APK must comply with GPL-3.0. Personal sideloading is unaffected.
+
 ## Fonts
 
 No custom font is bundled in the Android APK as of v0.11.0. Lyrics and video

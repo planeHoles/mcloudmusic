@@ -757,6 +757,7 @@ private fun VideoPlayerScreen(
         ExoPlayer.Builder(context)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
+            .setRenderersFactory(QuarkRenderersFactory(context))
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     .setBufferDurationsMs(30_000, 120_000, 3_000, 8_000)

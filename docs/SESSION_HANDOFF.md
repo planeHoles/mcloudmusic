@@ -6,8 +6,8 @@
 
 - 工作目录：`mcloudmusic/`
 - 私有仓库：`planeHoles/mcloudmusic`（private，`main`）
-- 当前版本：`v0.11.1`（Release 精简版，APK ~3.26 MB），应用显示名 **QuarkMedia**（包名仍 `com.mcloudmusic.app`；Android **仅夸克网盘直连**；v0.8.0 的完整 QR/夸克 App、短信 WebView、Cookie 登录；Tailscale/tsnet/Navidrome 路径已从 Android 删除；v0.9.0 视频页签/独立视频播放器（字幕、倍速、横竖屏）、霞鹜文楷歌词字体与白色主题 Now Playing 一致性；v0.9.1 修复夸克直链开放式 Range 限速导致的视频卡顿；v0.10.0 移除音乐库固定推荐大封面，音乐与视频各自支持多文件夹列表、独立索引与独立配置；v0.10.1 视频列表卡片显示夸克服务端海报帧并本地缓存；v0.10.2 修复退出播放后丢失文件夹/专辑层级并精简三点菜单；v0.10.3 自研暮色圆角律动图标、视频按住 2× 快进/松开恢复；v0.10.4 应用更名 QuarkMedia；v0.11.0 移除内置字体改用系统字体、R8+资源压缩 Release 将 APK 从 32.2 MB 精简到 3.2 MB、模拟器冷启动 657→259 ms；v0.11.1 圆角律动图标改为 7 根声柱、总宽 60% 并增加两侧留白；Liquid Glass + Apple Music 风格界面；具体提交见 `git log`）
-- APK 产物（不入 Git）：`artifacts/android/QuarkMedia-release-0.11.1.apk`（约 3.26 MB，无 libgojni.so；Release + debug keystore 签名）
+- 当前版本：`v0.12.0`（Release 精简版 + FFmpeg 音频软解，APK ~9.17 MB），应用显示名 **QuarkMedia**（包名仍 `com.mcloudmusic.app`；Android **仅夸克网盘直连**；v0.8.0 的完整 QR/夸克 App、短信 WebView、Cookie 登录；Tailscale/tsnet/Navidrome 路径已从 Android 删除；v0.9.0 视频页签/独立视频播放器（字幕、倍速、横竖屏）、霞鹜文楷歌词字体与白色主题 Now Playing 一致性；v0.9.1 修复夸克直链开放式 Range 限速导致的视频卡顿；v0.10.0 移除音乐库固定推荐大封面，音乐与视频各自支持多文件夹列表、独立索引与独立配置；v0.10.1 视频列表卡片显示夸克服务端海报帧并本地缓存；v0.10.2 修复退出播放后丢失文件夹/专辑层级并精简三点菜单；v0.10.3 自研暮色圆角律动图标、视频按住 2× 快进/松开恢复；v0.10.4 应用更名 QuarkMedia；v0.11.0 移除内置字体改用系统字体、R8+资源压缩 Release 将 APK 从 32.2 MB 精简到 3.2 MB、模拟器冷启动 657→259 ms；v0.11.1 圆角律动图标改为 7 根声柱、总宽 60% 并增加两侧留白；v0.12.0 接入 Jellyfin Media3 FFmpeg 音频软解修复 DTS/AC3 MKV 无声；Liquid Glass + Apple Music 风格界面；具体提交见 `git log`）
+- APK 产物（不入 Git）：`artifacts/android/QuarkMedia-release-0.12.0.apk`（约 9.17 MB，无 libgojni.so；Release + debug keystore 签名；含 GPL-3.0 FFmpeg 音频解码扩展）
 
 ## 2. 已完成
 
@@ -43,6 +43,7 @@
   - v0.10.4 应用更名 QuarkMedia：`app_name`、应用内品牌字标、登录提示和二维码保存目录更新为 QuarkMedia；保留包名 `com.mcloudmusic.app` 与偏好/密钥存储名以支持覆盖升级保留数据。模拟器 `adb install -r` 升级成功，应用抽屉显示 `QuarkMedia` + 新暮色图标；`aapt2` 确认 `application-label:'QuarkMedia'`；单测 30/30。截图：`v0104-launcher-quarkmedia.png`。
   - v0.11.0 体积精简与性能：release 开启 R8 + shrinkResources，使用 debug keystore 签名；按用户决定删除内置霞鹜文楷，`LyricsFontFamily=FontFamily.Default` 使用系统字体；APK 32.2 MB→3.2 MB（3,324,685 字节，DEX 2.03 MB，无字体资源）；冷启动中位数 657→259 ms（约 2.5×，模拟器 am start -W）；真实夸克音乐/视频、系统字体歌词页、视频按住 2× 回归通过，单测 30/30。截图：`v0110-release-nowplaying.png`、`v0110-release-hold-2x.png`。
   - v0.11.1 圆角律动留白修正：11 根声柱→7 根，总宽 836→614 px（约 82%→60%），左右留白约 205 px；声柱渐变改为上下方向；重新生成各密度图标与 app_mark。模拟器实测应用抽屉 7 柱新图标显示正常、无贴边；Release v0.11.1 3,257,729 字节，单测 30/30。截图：`v0111-launcher.png`；备选与对比：`artifacts/design/icon-refined-board.png`、`refined-9-dusk.png`。
+  - v0.12.0 DTS/AC3 无声修复：解析《沉默的羔羊》54 GB MKV 确认 2 条 DTS-HD MA 5.1 + 4 条 AC3 + 1 条评论轨；新增 `QuarkRenderersFactory` 在 MediaCodec 后追加 `FfmpegAudioRenderer`（依赖 `org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1`，GPL-3.0）；`PlaybackService` 与视频 ExoPlayer 均接入。仪器测试 `FfmpegSupportTest` 验证 DTS/DTS-HD/AC3/EAC3/TrueHD/AAC/FLAC/MP3 全部 FORMAT_HANDLED，`PlaybackServiceTest` 回归通过；JVM 30/30。Release v0.12.0 9,168,926 字节（~9.17 MB）。验证后 force-stop。
 
 ## 3. 当前未解决问题
 
@@ -85,7 +86,7 @@ cd mcloudmusic/android
 
 # 真实 BFF/真实 FLAC 的 debug harness
 adb reverse tcp:4580 tcp:4580
-adb install -r ../artifacts/android/QuarkMedia-release-0.11.1.apk
+adb install -r ../artifacts/android/QuarkMedia-release-0.12.0.apk
 adb shell am start -n com.mcloudmusic.app/.MainActivity --es dev_theme light
 ```
 
