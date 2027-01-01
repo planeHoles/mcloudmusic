@@ -166,12 +166,10 @@ internal fun QuarkVideoRoot(
     onTabSelected: (MainTab) -> Unit,
     onTogglePlay: () -> Unit,
     onOpenNowPlaying: () -> Unit,
+    nav: VideoNavigationState,
 ) {
     val state by QuarkVideoController.state.collectAsState()
     var showLogin by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
-    var selectedFolderFid by remember { mutableStateOf<String?>(null) }
-    var selectedVideoId by remember { mutableStateOf<String?>(null) }
 
     if (state.cookie.isBlank() || showLogin) {
         QuarkLoginScreen(
@@ -185,39 +183,43 @@ internal fun QuarkVideoRoot(
         return
     }
 
-    if (picking) {
+    if (nav.picking) {
         VideoFolderPickerScreen(
             cookie = state.cookie,
             existingFids = remember(state.folders) { state.folders.map { it.folder.fid }.toSet() },
             onSelect = { fid, name ->
                 QuarkVideoController.addFolder(fid, name)
-                picking = false
-                selectedFolderFid = null
-                selectedVideoId = null
+                nav.picking = false
+                nav.selectedFolderFid = null
+                nav.selectedVideoId = null
             },
-            onBack = { picking = false },
+            onBack = { nav.picking = false },
             onRelogin = { showLogin = true },
         )
         return
     }
 
-    val selectedFolder = selectedFolderFid?.let { fid ->
+    val selectedFolder = nav.selectedFolderFid?.let { fid ->
         state.folders.firstOrNull { it.folder.fid == fid }
     }
     if (selectedFolder != null) {
         val index = selectedFolder.index
-        val selectedVideo = selectedVideoId?.let { id -> index?.videos?.firstOrNull { it.id == id } }
+        val selectedVideo = nav.selectedVideoId?.let { id -> index?.videos?.firstOrNull { it.id == id } }
         if (index != null && selectedVideo != null) {
             VideoPlayerScreen(
                 video = selectedVideo,
                 playlist = index.videos,
-                onBack = { selectedVideoId = null },
-                onSelectVideo = { selectedVideoId = it.id },
+                onBack = { nav.selectedVideoId = null },
+                onSelectVideo = { nav.selectedVideoId = it.id },
             )
             return
         }
         if (index == null) {
             val progress = selectedFolder.progress
+            BackHandler {
+                nav.selectedFolderFid = null
+                nav.selectedVideoId = null
+            }
             FolderScanningScreen(
                 kind = MainTab.VIDEO,
                 folderName = selectedFolder.folder.name,
@@ -233,11 +235,15 @@ internal fun QuarkVideoRoot(
                 onTabSelected = onTabSelected,
                 onTogglePlay = onTogglePlay,
                 onOpenNowPlaying = onOpenNowPlaying,
-                onBack = { selectedFolderFid = null; selectedVideoId = null },
+                onBack = { nav.selectedFolderFid = null; nav.selectedVideoId = null },
                 onRetry = { QuarkVideoController.refresh(selectedFolder.folder.fid) },
                 onRelogin = { showLogin = true },
             )
             return
+        }
+        BackHandler {
+            nav.selectedFolderFid = null
+            nav.selectedVideoId = null
         }
         VideoLibraryScreen(
             folder = selectedFolder,
@@ -247,12 +253,12 @@ internal fun QuarkVideoRoot(
             onTabSelected = onTabSelected,
             onTogglePlay = onTogglePlay,
             onOpenNowPlaying = onOpenNowPlaying,
-            onPlayVideo = { selectedVideoId = it.id },
-            onBack = { selectedFolderFid = null; selectedVideoId = null },
+            onPlayVideo = { nav.selectedVideoId = it.id },
+            onBack = { nav.selectedFolderFid = null; nav.selectedVideoId = null },
             onRefresh = { QuarkVideoController.refresh(selectedFolder.folder.fid) },
-            onAddFolder = { picking = true },
+            onAddFolder = { nav.picking = true },
             onRelogin = { showLogin = true },
-            onLogout = { QuarkLibraryController.logout() },
+            onLogout = { nav.backToFolderList(); QuarkLibraryController.logout() },
         )
         return
     }
@@ -284,15 +290,15 @@ internal fun QuarkVideoRoot(
         onTabSelected = onTabSelected,
         onTogglePlay = onTogglePlay,
         onOpenNowPlaying = onOpenNowPlaying,
-        onAddFolder = { picking = true },
+        onAddFolder = { nav.picking = true },
         onOpenFolder = { fid ->
-            selectedFolderFid = fid
-            selectedVideoId = null
+            nav.selectedFolderFid = fid
+            nav.selectedVideoId = null
         },
         onRefreshFolder = { QuarkVideoController.refresh(it) },
         onRemoveFolder = { QuarkVideoController.removeFolder(it) },
         onRelogin = { showLogin = true },
-        onLogout = { QuarkLibraryController.logout() },
+        onLogout = { nav.backToFolderList(); QuarkLibraryController.logout() },
     )
 }
 
@@ -602,7 +608,7 @@ private fun VideoLibraryTopBar(
             Box {
                 CircleActionButton(icon = Icons.Rounded.MoreHoriz, contentDescription = "更多操作", onClick = { menuOpen = true })
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    AppThemeMode.entries.forEach { mode ->
+                    AppThemeMenuModes.forEach { mode ->
                         val selected = AppThemeModeState == mode
                         DropdownMenuItem(
                             text = { Text(if (selected) "✓ ${mode.label}外观" else "　${mode.label}外观") },

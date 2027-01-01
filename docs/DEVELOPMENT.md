@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.10.1，versionCode 17，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 31.9 MB（31,912,176 字节）。
+APK 审计：`com.mcloudmusic.app`，versionName 0.10.2，versionCode 18，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 31.9 MB（31,912,180 字节）。
 
 ### 8.3 模拟器实测
 
@@ -338,6 +338,11 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.10.1，versionCode 17，minSd
   - `VideoCard`：目录 `coverFid` 优先；否则显示加载好的封面帧（Coil `AsyncImage`）；加载中或失败保留原黑色渐变 + 图标占位。
   - 模拟器实测：`渤海小吏` 列表 16 个视频均显示不同画面帧；首屏可见的 8 张写入缓存，滚动到底后缓存 16 张，无错误。截图：`v0101-video-thumbnails.png`、`v0101-video-thumbnails-more.png`。
   - Android JVM 单测 30/30 通过。APK `mcloudmusic-debug-0.10.1.apk`：31,912,176 字节，SHA-256 `2dc56f5ec1bb9566f76957639d0440ec02362963fd99943816867ac086e6e7d3`。
+- **v0.10.2 播放返回层级修复与菜单精简**：
+  - 用户反馈从歌曲播放界面退出后直接回到最外层 `music` 目录，希望先回到点进去的歌曲所在文件夹/专辑，再返回才到外层文件夹列表。根因：`QuarkRoot` / `QuarkVideoRoot` 在 `MainActivity` 的 `when` 分支内用局部 `remember` 保存 `selectedFolderFid`、`selectedAlbumId`、`selectedVideoId`；显示 `NowPlayingScreen` 时根 Composable 离开组合，退出后状态重置。新增 `LibraryNavigation.kt` 的 `MusicNavigationState` / `VideoNavigationState`，在 `MCloudRoot` 持有并传入两个根组件；退出登录时调用 `backToFolderList()`。同时给文件夹详情/扫描详情/视频库详情补 `BackHandler`，返回层级为：正在播放 → 专辑详情/文件夹详情 → 文件夹列表；视频播放 → 视频库详情 → 视频文件夹列表。
+  - 菜单精简：`AppThemeMenuModes` 仅保留暮色/晨光，三处三点菜单不再显示海雾（旧 `ocean` 配置解析保留兼容）；文件夹列表页菜单去掉重复的「添加音乐/视频文件夹…」，详情页没有 ＋ 按钮因此保留「添加其他音乐/视频文件夹…」。
+  - 模拟器实测：`A-Lin` 文件夹点《千寻》→ 迷你播放器 → 正在播放 → 返回后仍是 `A-Lin` 文件夹详情（5 首歌曲），再返回才回列表；进入专辑《千古玦尘 电视剧影视原声带》播放 → 返回依次为专辑详情 → `A-Lin` 文件夹详情 → 文件夹列表；三点菜单仅显示暮色外观、✓ 晨光外观、重新登录夸克…、退出夸克登录。无 FATAL/PlaybackException；单测 30/30。截图：`v0102-back-to-album.png`、`v0102-back-to-folder.png`、`v0102-back-to-list.png`、`v0102-menu-clean.png`。
+  - APK `mcloudmusic-debug-0.10.2.apk`：31,912,180 字节，SHA-256 `dfa2af75840886b1d108198004de58bab4a82ded7181ed6dbef4034bcdb30b9a`。
 
 **验证**
 

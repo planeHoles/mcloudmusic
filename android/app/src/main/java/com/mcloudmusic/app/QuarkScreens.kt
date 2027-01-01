@@ -116,12 +116,10 @@ internal fun QuarkRoot(
     onPlay: (List<Song>, Int) -> Unit,
     onTogglePlay: () -> Unit,
     onOpenNowPlaying: () -> Unit,
+    nav: MusicNavigationState,
 ) {
     val state by QuarkLibraryController.state.collectAsState()
     var showLogin by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
-    var selectedFolderFid by remember { mutableStateOf<String?>(null) }
-    var selectedAlbumId by remember { mutableStateOf<String?>(null) }
 
     if (state.cookie.isBlank() || showLogin) {
         QuarkLoginScreen(
@@ -135,29 +133,33 @@ internal fun QuarkRoot(
         return
     }
 
-    if (picking) {
+    if (nav.picking) {
         QuarkFolderPickerScreen(
             cookie = state.cookie,
             existingFids = remember(state.folders) { state.folders.map { it.folder.fid }.toSet() },
             onSelect = { fid, name ->
                 QuarkLibraryController.addFolder(fid, name)
-                picking = false
-                selectedFolderFid = null
-                selectedAlbumId = null
+                nav.picking = false
+                nav.selectedFolderFid = null
+                nav.selectedAlbumId = null
             },
-            onBack = { picking = false },
+            onBack = { nav.picking = false },
             onRelogin = { showLogin = true },
         )
         return
     }
 
-    val selectedFolder = selectedFolderFid?.let { fid ->
+    val selectedFolder = nav.selectedFolderFid?.let { fid ->
         state.folders.firstOrNull { it.folder.fid == fid }
     }
     if (selectedFolder != null) {
         val index = selectedFolder.index
         if (index == null) {
             val progress = selectedFolder.progress
+            BackHandler {
+                nav.selectedFolderFid = null
+                nav.selectedAlbumId = null
+            }
             FolderScanningScreen(
                 kind = MainTab.MUSIC,
                 folderName = selectedFolder.folder.name,
@@ -173,24 +175,28 @@ internal fun QuarkRoot(
                 onTabSelected = onTabSelected,
                 onTogglePlay = onTogglePlay,
                 onOpenNowPlaying = onOpenNowPlaying,
-                onBack = { selectedFolderFid = null; selectedAlbumId = null },
+                onBack = { nav.selectedFolderFid = null; nav.selectedAlbumId = null },
                 onRetry = { QuarkLibraryController.refresh(selectedFolder.folder.fid) },
                 onRelogin = { showLogin = true },
             )
             return
         }
         val albums = remember(index) { index.albums() }
-        val selectedAlbum = selectedAlbumId?.let { id -> albums.firstOrNull { it.id == id } }
+        val selectedAlbum = nav.selectedAlbumId?.let { id -> albums.firstOrNull { it.id == id } }
         if (selectedAlbum != null) {
             QuarkAlbumDetailScreen(
                 album = selectedAlbum,
                 playerState = playerState,
-                onBack = { selectedAlbumId = null },
+                onBack = { nav.selectedAlbumId = null },
                 onPlay = onPlay,
                 onTogglePlay = onTogglePlay,
                 onOpenNowPlaying = onOpenNowPlaying,
             )
             return
+        }
+        BackHandler {
+            nav.selectedFolderFid = null
+            nav.selectedAlbumId = null
         }
         QuarkLibraryScreen(
             folder = selectedFolder,
@@ -202,12 +208,12 @@ internal fun QuarkRoot(
             onPlay = onPlay,
             onTogglePlay = onTogglePlay,
             onOpenNowPlaying = onOpenNowPlaying,
-            onOpenAlbum = { selectedAlbumId = it.id },
-            onBack = { selectedFolderFid = null; selectedAlbumId = null },
+            onOpenAlbum = { nav.selectedAlbumId = it.id },
+            onBack = { nav.selectedFolderFid = null; nav.selectedAlbumId = null },
             onRefresh = { QuarkLibraryController.refresh(selectedFolder.folder.fid) },
-            onAddFolder = { picking = true },
+            onAddFolder = { nav.picking = true },
             onRelogin = { showLogin = true },
-            onLogout = { QuarkLibraryController.logout() },
+            onLogout = { nav.backToFolderList(); QuarkLibraryController.logout() },
         )
         return
     }
@@ -239,15 +245,15 @@ internal fun QuarkRoot(
         onTabSelected = onTabSelected,
         onTogglePlay = onTogglePlay,
         onOpenNowPlaying = onOpenNowPlaying,
-        onAddFolder = { picking = true },
+        onAddFolder = { nav.picking = true },
         onOpenFolder = { fid ->
-            selectedFolderFid = fid
-            selectedAlbumId = null
+            nav.selectedFolderFid = fid
+            nav.selectedAlbumId = null
         },
         onRefreshFolder = { QuarkLibraryController.refresh(it) },
         onRemoveFolder = { QuarkLibraryController.removeFolder(it) },
         onRelogin = { showLogin = true },
-        onLogout = { QuarkLibraryController.logout() },
+        onLogout = { nav.backToFolderList(); QuarkLibraryController.logout() },
     )
 }
 
@@ -1126,7 +1132,7 @@ private fun QuarkLibraryTopBar(
                     onClick = { menuOpen = true },
                 )
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    AppThemeMode.entries.forEach { mode ->
+                    AppThemeMenuModes.forEach { mode ->
                         val selected = AppThemeModeState == mode
                         DropdownMenuItem(
                             text = { Text(if (selected) "✓ ${mode.label}外观" else "　${mode.label}外观") },

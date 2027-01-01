@@ -61,6 +61,9 @@ internal enum class AppThemeMode(val key: String, val label: String) {
     OCEAN("ocean", "海雾"),
 }
 
+/** Themes offered in the overflow menu. 海雾 is intentionally no longer listed. */
+internal val AppThemeMenuModes: List<AppThemeMode> = listOf(AppThemeMode.DARK, AppThemeMode.LIGHT)
+
 internal var AppThemeModeState by mutableStateOf(AppThemeMode.DARK)
 
 internal fun parseAppTheme(value: String?): AppThemeMode = when (value?.trim()?.lowercase()) {
@@ -259,6 +262,8 @@ private fun MCloudRoot(playerConnection: PlayerConnection) {
     var showNowPlaying by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(MainTab.MUSIC) }
     var playerState by remember { mutableStateOf(playerConnection.snapshot()) }
+    val musicNav = remember { MusicNavigationState() }
+    val videoNav = remember { VideoNavigationState() }
 
     DisposableEffect(playerConnection) {
         playerConnection.onUpdate = { playerState = it }
@@ -287,6 +292,7 @@ private fun MCloudRoot(playerConnection: PlayerConnection) {
             onTabSelected = { selectedTab = it },
             onTogglePlay = { playerConnection.toggle() },
             onOpenNowPlaying = { showNowPlaying = true },
+            nav = videoNav,
         )
         else -> QuarkRoot(
             playerState = current,
@@ -295,6 +301,7 @@ private fun MCloudRoot(playerConnection: PlayerConnection) {
             onPlay = { songs, index -> playerConnection.play(songs, index) },
             onTogglePlay = { playerConnection.toggle() },
             onOpenNowPlaying = { showNowPlaying = true },
+            nav = musicNav,
         )
     }
 }

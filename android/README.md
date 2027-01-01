@@ -10,6 +10,8 @@ v0.10.0 调整音乐/视频页签结构：音乐库不再固定显示推荐专�
 
 v0.10.1 为视频列表增加真实封面帧：没有目录封面图时，通过夸克 `file/video/preview` 接口按需获取 640×360 的服务端海报帧（WebP/PNG），缓存到 `filesDir/quark-video-posters/` 并在卡片中显示。
 
+v0.10.2 修复播放返回层级：`MusicNavigationState` / `VideoNavigationState` 提升到 `MCloudRoot`，打开「正在播放」不再丢失当前文件夹/专辑状态；三点菜单移除「海雾外观」与文件夹列表里重复的添加文件夹入口。
+
 原先的 Tailscale / 内嵌 tsnet / 私有 Navidrome 曲库路径已经删除：`android/tailnet` Go 模块、`libtailnet.aar`、Auth Key 设置、私有曲库界面与 Android 端 BFF 客户端均已移除。APK 不再包含 `libgojni.so`，体积从约 66 MB 降到约 22.7 MB，不再需要 Mac mini、Tailscale 或系统 VPN。根目录的 PWA/BFF 属于独立的 Web 版本，Android 端不再依赖它。
 
 ## 架构
@@ -169,6 +171,18 @@ cd android
 - 模拟器实测：`渤海小吏` 文件夹 16 个视频列表显示 16 张不同的视频画面封面（含标题、字幕的原始画面帧）；首屏加载 8 张，滚动后全部 16 张写入本地缓存；无 FATAL / PlaybackException / QuarkException 错误。截图：`v0101-video-thumbnails.png`、`v0101-video-thumbnails-more.png`。
 - Android JVM 单测 30/30 通过。
 - APK：`com.mcloudmusic.app` versionName 0.10.1 / versionCode 17，31,912,176 字节，SHA-256 `2dc56f5ec1bb9566f76957639d0440ec02362963fd99943816867ac086e6e7d3`。
+
+## v0.10.2 返回层级与菜单精简验证
+
+- 返回层级修复：原 `QuarkRoot` 在 `MainActivity` 的 `when` 分支里用局部 `remember` 保存 `selectedFolderFid` / `selectedAlbumId`；切到 `NowPlayingScreen` 时整个 `QuarkRoot` 离开组合，状态丢失，退出播放后直接回到最外层文件夹列表。现新增 `LibraryNavigation.kt`（`MusicNavigationState`、`VideoNavigationState`），在 `MCloudRoot` 用 `remember` 持有并传入 `QuarkRoot` / `QuarkVideoRoot`；`showNowPlaying` 分支切换不会丢失导航状态。视频页签同样保留。退出登录时重置导航。
+- 系统返回键：文件夹详情、无缓存扫描详情、视频库详情新增 `BackHandler`；专辑详情原有 `BackHandler`。层级为：正在播放 →（返回）专辑详情/文件夹详情 →（返回）文件夹列表；视频播放 → 视频库详情 → 视频文件夹列表。
+- 三点菜单精简：新增 `AppThemeMenuModes = [DARK, LIGHT]`，所有菜单只列出暮色/晨光，不再列出海雾（旧 `ocean` 配置仍可解析保持兼容）。文件夹列表页的三点菜单移除「添加音乐文件夹…」「添加视频文件夹…」项，因为顶栏右侧已有独立 ＋ 按钮；详情页顶栏没有 ＋，其「添加其他音乐/视频文件夹…」保留。
+- 模拟器实测（Android 16，真实夸克网盘）：
+  - `A-Lin` 文件夹（5 首）点《千寻》→ 迷你播放器 → 「正在播放」→ 系统返回：回到 `A-Lin` 文件夹详情（标题 `A-Lin`、`夸克网盘 · 5 首歌曲`）；再返回才回文件夹列表。截图：`v0102-back-to-folder.png`。
+  - 点开专辑《千古玦尘 电视剧影视原声带》→ 播放 → 「正在播放」→ 返回：回到专辑详情（顶栏「专辑」+ 专辑封面/1 首歌曲）；再返回回到 `A-Lin` 文件夹详情；再返回回到文件夹列表。截图：`v0102-back-to-album.png`、`v0102-back-to-list.png`。
+  - 三点菜单仅显示：暮色外观、✓ 晨光外观、重新登录夸克…、退出夸克登录；无海雾、无添加音乐文件夹。截图：`v0102-menu-clean.png`。
+  - 无 FATAL / PlaybackException；Android JVM 单测 30/30 通过。
+- APK：`com.mcloudmusic.app` versionName 0.10.2 / versionCode 18，31,912,180 字节，SHA-256 `dfa2af75840886b1d108198004de58bab4a82ded7181ed6dbef4034bcdb30b9a`。
 
 ### 未在模拟器完成的部分（需要真实用户操作）
 

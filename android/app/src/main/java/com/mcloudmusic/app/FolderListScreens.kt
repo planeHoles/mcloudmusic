@@ -149,7 +149,7 @@ internal fun LibraryFoldersScreen(
                                 onClick = { menuOpen = true },
                             )
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                AppThemeMode.entries.forEach { mode ->
+                                AppThemeMenuModes.forEach { mode ->
                                     val selected = AppThemeModeState == mode
                                     DropdownMenuItem(
                                         text = { Text(if (selected) "✓ ${mode.label}外观" else "　${mode.label}外观") },
@@ -160,10 +160,6 @@ internal fun LibraryFoldersScreen(
                                         },
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = { Text(kind.addLabel() + "…") },
-                                    onClick = { menuOpen = false; onAddFolder() },
-                                )
                                 DropdownMenuItem(
                                     text = { Text("重新登录夸克…") },
                                     onClick = { menuOpen = false; onRelogin() },
