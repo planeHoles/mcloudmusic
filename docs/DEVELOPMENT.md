@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.5.0，versionCode 9，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
+APK 审计：`com.mcloudmusic.app`，versionName 0.6.0，versionCode 10，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
 
 ### 8.3 模拟器实测
 
@@ -288,6 +288,12 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.5.0，versionCode 9，minSdk 
   - `NowPlaying`：封面/渐变背景层通过 `glassBackdropSource` 记录；底部控制 dock 使用 `liquidGlassDock`；上一首/播放暂停/下一首为玻璃圆钮（`liquidGlassOrb`，播放键带暖橙表面色）；进度条轨道为 `liquidGlassTrack`，滑块为带色散 `lens` 的玻璃圆钮（中心琥珀点）；顶部来源胶囊为 `liquidGlassPill`。
   - 曲库、专辑详情、夸克曲库与夸克专辑详情均把内容滚动到玻璃迷你播放器后方，并以 108dp 底部内边距保证最后一条内容可滚动到播放器上方。
   - 模拟器实测：真实夸克 FLAC 继续播放（MediaSession `PLAYING`、position≈31s、buffered≈87s），「正在播放」同步歌词高亮、玻璃 dock/按钮/滑杆渲染正常，无 `RenderEffect`/`RuntimeShader`/崩溃；曲库与专辑页的悬浮玻璃播放器可折射下方专辑封面与列表。归属文本见 `THIRD_PARTY_NOTICES.md` 与 `licenses/ANDROID_LIQUID_GLASS-APACHE-2.0.txt`。
+- **v0.6.0 多主题与背景收敛**：
+  - 新增 `AppThemeMode { DARK(暮色), LIGHT(晨光), OCEAN(海雾) }`，`AppThemeModeState` 为顶层 Compose state；`Ink/InkSurface/InkRaised/Accent/AccentEnd/OnAccent/Warm/Muted/Good/Bad/Hairline/Hero*` 改为 state-backed getter，因此既有 UI 引用自动随主题重组。`MCloudTheme` 在 light/dark `ColorScheme` 之间切换，并用 `SideEffect` 更新系统状态栏/导航栏图标明暗。
+  - 「曲库来源 → 玻璃配色」加入三张主题卡片实时切换；`SettingsStore.themeMode` 持久化；debug 版支持 `--es dev_theme light|ocean|dark`。
+  - 亮色晨光：`Ink=#F3EDE3`、`InkSurface=#FFFAF3`、`Accent=#B9572F`、`OnAccent=White`、`Warm=#211A15`；海雾：`Ink=#061820`、`InkSurface=#0B2630`、`Accent=#63D8D0`、`OnAccent=#04201F`；暮色保持原暖琥珀 + 深墨。玻璃 dock/迷你播放器/pill/orb/track 的表面色与阴影按主题分别调校（亮色为白瓷玻璃与更轻投影，海雾为深青玻璃）。
+  - 按用户反馈，页面与 Hero 背景只用纯色或克制渐变：移除曲库 Hero 卡右上角的 Tempo 图标水印与相关装饰，仅保留 `HeroStart → HeroMid → InkSurface` 的轻微渐变；页面背景仍是纯色 `Ink`。Now Playing 的封面背景沿用前序明确需求，不视为应用图标背景。
+  - 模拟器实测：真实夸克 FLAC 在晨光与海雾下均 `PLAYING`，同步歌词与玻璃按钮/滑杆/迷你播放器正常；在「玻璃配色」中点击「海雾」实时切换成功，状态栏/导航栏图标与配色同步变化，无 Shader/RenderEffect/崩溃。
 
 **验证**
 

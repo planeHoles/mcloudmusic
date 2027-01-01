@@ -1,7 +1,9 @@
 package com.mcloudmusic.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -71,9 +73,11 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +93,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -110,14 +115,99 @@ import tailnet.Tailnet
 import java.io.File
 import java.util.Locale
 
-internal val Ink = Color(0xFF0A0A0C)
-internal val InkSurface = Color(0xFF15151A)
-internal val InkRaised = Color(0xFF1E1E25)
-internal val Accent = Color(0xFFF2A65A)
-internal val Warm = Color(0xFFF5F1EB)
-internal val Muted = Color(0xFFA9A39C)
-internal val Good = Color(0xFF9EE6C4)
-internal val Bad = Color(0xFFF08A7A)
+internal enum class AppThemeMode(val key: String, val label: String) {
+    DARK("dark", "暮色"),
+    LIGHT("light", "晨光"),
+    OCEAN("ocean", "海雾"),
+}
+
+internal var AppThemeModeState by mutableStateOf(AppThemeMode.DARK)
+
+internal fun parseAppTheme(value: String?): AppThemeMode = when (value?.trim()?.lowercase()) {
+    "light" -> AppThemeMode.LIGHT
+    "ocean" -> AppThemeMode.OCEAN
+    else -> AppThemeMode.DARK
+}
+
+internal val isLightTheme: Boolean get() = AppThemeModeState == AppThemeMode.LIGHT
+internal val isOceanTheme: Boolean get() = AppThemeModeState == AppThemeMode.OCEAN
+
+// Theme palettes are state-backed getters so every existing color reference
+// recomposes when the user switches appearance.
+internal val Ink: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFFF3EDE3)
+        AppThemeMode.OCEAN -> Color(0xFF061820)
+        AppThemeMode.DARK -> Color(0xFF0A0A0C)
+    }
+internal val InkSurface: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFFFFFAF3)
+        AppThemeMode.OCEAN -> Color(0xFF0B2630)
+        AppThemeMode.DARK -> Color(0xFF15151A)
+    }
+internal val InkRaised: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFFEAE1D5)
+        AppThemeMode.OCEAN -> Color(0xFF123541)
+        AppThemeMode.DARK -> Color(0xFF1E1E25)
+    }
+internal val Accent: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFFB9572F)
+        AppThemeMode.OCEAN -> Color(0xFF63D8D0)
+        AppThemeMode.DARK -> Color(0xFFF2A65A)
+    }
+internal val OnAccent: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color.White
+        AppThemeMode.OCEAN -> Color(0xFF04201F)
+        AppThemeMode.DARK -> Color(0xFF1B1208)
+    }
+internal val AccentEnd: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFF9F4322)
+        AppThemeMode.OCEAN -> Color(0xFF3FAEB2)
+        AppThemeMode.DARK -> Color(0xFFE8674F)
+    }
+internal val Warm: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFF211A15)
+        AppThemeMode.OCEAN -> Color(0xFFEAF6F4)
+        AppThemeMode.DARK -> Color(0xFFF5F1EB)
+    }
+internal val Muted: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFF776C61)
+        AppThemeMode.OCEAN -> Color(0xFF8CA9AE)
+        AppThemeMode.DARK -> Color(0xFFA9A39C)
+    }
+internal val Good: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFF2F856A)
+        AppThemeMode.OCEAN -> Color(0xFF8FE3B0)
+        AppThemeMode.DARK -> Color(0xFF9EE6C4)
+    }
+internal val Bad: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFFBB4638)
+        AppThemeMode.OCEAN -> Color(0xFFF28B82)
+        AppThemeMode.DARK -> Color(0xFFF08A7A)
+    }
+internal val Hairline: Color
+    get() = if (isLightTheme) Color(0xFF2B2018).copy(alpha = 0.12f) else Color.White.copy(alpha = 0.09f)
+internal val HeroStart: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFFFFEBDD)
+        AppThemeMode.OCEAN -> Color(0xFF0A303B)
+        AppThemeMode.DARK -> Color(0xFF2B1C17)
+    }
+internal val HeroMid: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFFFFF3E7)
+        AppThemeMode.OCEAN -> Color(0xFF0A2933)
+        AppThemeMode.DARK -> Color(0xFF1C1518)
+    }
 
 class MainActivity : ComponentActivity() {
     private lateinit var settings: SettingsStore
@@ -126,10 +216,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
         settings = SettingsStore(this)
         if (BuildConfig.DEBUG) {
             // Debug-only emulator harness: inject a real Quark cookie without
@@ -145,9 +231,19 @@ class MainActivity : ComponentActivity() {
             if (devSource == SOURCE_QUARK || devSource == SOURCE_NAVIDROME) {
                 settings.sourceMode = devSource
             }
+            val devTheme = intent.getStringExtra("dev_theme")
+            if (devTheme != null) {
+                settings.themeMode = parseAppTheme(devTheme).key
+                intent.removeExtra("dev_theme")
+            }
             if (!devCookie.isNullOrBlank() || devSource != null) {
                 QuarkLibraryController.reload(this)
             }
+        }
+        AppThemeModeState = parseAppTheme(settings.themeMode)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = isLightTheme
+            isAppearanceLightNavigationBars = isLightTheme
         }
         playerConnection = PlayerConnection(this)
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -176,10 +272,11 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MCloudTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
+    val light = isLightTheme
+    val scheme = if (light) {
+        lightColorScheme(
             primary = Accent,
-            onPrimary = Color(0xFF1B1208),
+            onPrimary = OnAccent,
             background = Ink,
             onBackground = Warm,
             surface = InkSurface,
@@ -187,9 +284,38 @@ private fun MCloudTheme(content: @Composable () -> Unit) {
             surfaceVariant = InkRaised,
             onSurfaceVariant = Muted,
             error = Bad,
-        ),
+        )
+    } else {
+        darkColorScheme(
+            primary = Accent,
+            onPrimary = OnAccent,
+            background = Ink,
+            onBackground = Warm,
+            surface = InkSurface,
+            onSurface = Warm,
+            surfaceVariant = InkRaised,
+            onSurfaceVariant = Muted,
+            error = Bad,
+        )
+    }
+    val view = LocalView.current
+    SideEffect {
+        val window = view.context.findActivity()?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
+    }
+    MaterialTheme(
+        colorScheme = scheme,
         content = content,
     )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
@@ -402,6 +528,11 @@ private fun MCloudRoot(settings: SettingsStore, playerConnection: PlayerConnecti
                 settings.sourceMode = mode
                 showSourcePicker = false
             },
+            theme = AppThemeModeState,
+            onTheme = { mode ->
+                AppThemeModeState = mode
+                settings.themeMode = mode.key
+            },
             onBack = { showSourcePicker = false },
         )
         showSettings -> SettingsScreen(
@@ -565,7 +696,7 @@ internal fun StatusPill(text: String, ok: Boolean) {
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = InkSurface,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+        border = BorderStroke(1.dp, Hairline),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -593,7 +724,7 @@ internal fun ErrorCard(message: String) {
         Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top) {
             Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Bad, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Text(message, color = Color(0xFFF7B4A8), fontSize = 12.sp, lineHeight = 18.sp)
+            Text(message, color = if (isLightTheme) Color(0xFF8E2F25) else Color(0xFFF7B4A8), fontSize = 12.sp, lineHeight = 18.sp)
         }
     }
 }
@@ -603,7 +734,7 @@ private fun SecurityCard() {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = InkSurface,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+        border = BorderStroke(1.dp, Hairline),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -743,10 +874,10 @@ private fun SetupScreen(
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                     shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1B1208)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                 ) {
                     if (busy) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFF1B1208), strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnAccent, strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
                         Text("正在加入 tailnet…", fontWeight = FontWeight.SemiBold)
                     } else {
@@ -956,7 +1087,7 @@ private fun EmbeddedStatusCard(status: TailnetStatus, health: HealthData?, onRef
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = InkSurface,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+        border = BorderStroke(1.dp, Hairline),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1009,7 +1140,7 @@ private fun StatsRow(health: HealthData) {
 
 @Composable
 private fun StatCard(label: String, value: Int, modifier: Modifier = Modifier) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(18.dp), color = InkSurface, border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(18.dp), color = InkSurface, border = BorderStroke(1.dp, Hairline)) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(value.toString(), color = Warm, fontFamily = FontFamily.Serif, fontSize = 28.sp, fontWeight = FontWeight.Medium)
             Text(label, color = Muted, fontSize = 10.sp)
@@ -1062,7 +1193,7 @@ private fun FeaturedCard(album: Album, baseUrl: String, onPlay: () -> Unit, onOp
             Button(
                 onClick = onPlay,
                 shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1B1208)),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1195,7 +1326,7 @@ private fun AlbumDetailScreen(
                         onClick = { onPlay(detail.songs, 0) },
                         enabled = detail.songs.isNotEmpty(),
                         shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1B1208)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -1294,7 +1425,7 @@ private fun NowPlayingScreen(
         } else {
             Box(
                 modifier = Modifier.fillMaxSize().background(
-                    Brush.radialGradient(listOf(Color(0xFF3B2418), Ink)),
+                    Brush.radialGradient(listOf(HeroStart, Ink)),
                 ),
             )
         }
@@ -1303,9 +1434,9 @@ private fun NowPlayingScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Ink.copy(alpha = 0.30f),
-                        0.35f to Ink.copy(alpha = 0.58f),
-                        0.72f to Ink.copy(alpha = 0.88f),
+                        0f to Ink.copy(alpha = if (isLightTheme) 0.54f else 0.30f),
+                        0.35f to Ink.copy(alpha = if (isLightTheme) 0.72f else 0.58f),
+                        0.72f to Ink.copy(alpha = if (isLightTheme) 0.90f else 0.88f),
                         1f to Ink.copy(alpha = 0.98f),
                     ),
                 ),
@@ -1425,9 +1556,13 @@ private fun NowPlayingScreen(
                                 Text(
                                     line.text,
                                     color = when {
-                                        active -> Color(0xFFFFF2DE)
-                                        synced -> Warm.copy(alpha = 0.42f)
-                                        else -> Warm.copy(alpha = 0.86f)
+                                        active -> when {
+                                            isLightTheme -> Color(0xFF1F140F)
+                                            isOceanTheme -> Color(0xFFF0FCFA)
+                                            else -> Color(0xFFFFF2DE)
+                                        }
+                                        synced -> Warm.copy(alpha = if (isLightTheme) 0.58f else 0.42f)
+                                        else -> Warm.copy(alpha = if (isLightTheme) 0.82f else 0.86f)
                                     },
                                     fontSize = if (active) 21.sp else if (synced) 15.sp else 17.sp,
                                     lineHeight = if (active) 29.sp else 24.sp,
@@ -1465,7 +1600,10 @@ private fun NowPlayingScreen(
                             Box(
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .liquidGlassOrb(glassBackdrop, surface = Color.White.copy(alpha = 0.18f)),
+                                    .liquidGlassOrb(
+                                        glassBackdrop,
+                                        surface = if (isLightTheme) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f),
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Box(
@@ -1490,7 +1628,7 @@ private fun NowPlayingScreen(
                                         .fillMaxWidth(fraction)
                                         .fillMaxHeight(0.5f)
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(Brush.horizontalGradient(listOf(Accent.copy(alpha = 0.95f), Color(0xFFE8674F).copy(alpha = 0.95f)))),
+                                        .background(Brush.horizontalGradient(listOf(Accent.copy(alpha = 0.95f), AccentEnd.copy(alpha = 0.95f)))),
                                 )
                             }
                         },
@@ -1512,7 +1650,7 @@ private fun NowPlayingScreen(
                             backdrop = glassBackdrop,
                             onClick = onPrevious,
                             modifier = Modifier.size(52.dp),
-                            surface = Color.White.copy(alpha = 0.08f),
+                            surface = if (isLightTheme) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f),
                         ) {
                             Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", tint = Warm, modifier = Modifier.size(32.dp))
                         }
@@ -1524,12 +1662,12 @@ private fun NowPlayingScreen(
                             surface = Accent.copy(alpha = 0.90f),
                         ) {
                             if (state.buffering) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color(0xFF1B1208), strokeWidth = 2.dp)
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), color = OnAccent, strokeWidth = 2.dp)
                             } else {
                                 Icon(
                                     if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (state.isPlaying) "暂停" else "播放",
-                                    tint = Color(0xFF1B1208),
+                                    tint = OnAccent,
                                     modifier = Modifier.size(31.dp),
                                 )
                             }
@@ -1539,7 +1677,7 @@ private fun NowPlayingScreen(
                             backdrop = glassBackdrop,
                             onClick = onNext,
                             modifier = Modifier.size(52.dp),
-                            surface = Color.White.copy(alpha = 0.08f),
+                            surface = if (isLightTheme) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f),
                         ) {
                             Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", tint = Warm, modifier = Modifier.size(32.dp))
                         }
@@ -1613,10 +1751,10 @@ private fun SettingsScreen(
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1B1208)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                 ) {
                     if (busy) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFF1B1208), strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnAccent, strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
                         Text("正在重启节点…", fontWeight = FontWeight.SemiBold)
                     } else {

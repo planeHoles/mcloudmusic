@@ -175,7 +175,7 @@ Debug 构建支持 `dev_local_bff` 启动参数：跳过 tsnet，直接访问经
 
 ```bash
 adb reverse tcp:4580 tcp:4580
-adb install -r ../artifacts/android/mcloudmusic-debug-0.5.0.apk
+adb install -r ../artifacts/android/mcloudmusic-debug-0.6.0.apk
 adb shell am start -n com.mcloudmusic.app/.MainActivity --ez dev_local_bff true
 ```
 
@@ -233,6 +233,7 @@ adb shell am start -n com.mcloudmusic.app/.MainActivity \
 - **v0.4.0 安全实测**：`shared_prefs/mcloud_secrets.xml` 中存在 `quark_cookie_v1` 密文项，检索不到 `__pus=` / `__puus=` 明文；记录中未打印 Cookie。
 - **v0.4.1 图标替换**：应用自适应图标改为 Tempo 官方图标（珊瑚粉底 + 黑色波形条，含 background/foreground/monochrome 三层），App 内顶部/加载页/装饰水印的 `BrandMark` 同步改为该图标；模拟器启动器实测图标显示正常。图标资产未修改，GPL-3.0 归属与完整文本见根目录 `THIRD_PARTY_NOTICES.md` 与 `licenses/TEMPO-GPL-3.0.txt`。
 - **v0.5.0 Liquid Glass 界面（模拟器实测）**：接入 `Kyant0/AndroidLiquidGlass` 的 `backdrop:1.0.0`，升级工具链到 Kotlin 2.2.21 + Compose 1.9.4 + Material3 1.4.0。底部迷你播放器改为悬浮玻璃胶囊（`LayerBackdrop` 记录滚动列表，叠加 vibrancy/blur/`lens`、高光与阴影边），在曲库/专辑详情中可透出并折射下方专辑封面与列表；「正在播放」的底部 dock、上一首/暂停/下一首圆形按钮、进度滑杆玻璃轨道与圆形滑块、来源胶囊全部使用 Backdrop。模拟器用真实夸克 FLAC 验证播放 `PLAYING`、同步歌词与所有玻璃控件正常渲染，无 RenderEffect/RuntimeShader 崩溃；为可读性把迷你播放器底色提高到 94% 墨色并加大模糊（避免列表文字透出重影），Now Playing dock 保持更通透的折射效果。归属与 Apache-2.0 全文见 `THIRD_PARTY_NOTICES.md` / `licenses/ANDROID_LIQUID_GLASS-APACHE-2.0.txt`。
+- **v0.6.0 三套玻璃配色（模拟器实测）**：`AppThemeMode` 支持暮色（DARK）、晨光（LIGHT）、海雾（OCEAN），配色通过 state-backed getter 驱动整个 Compose 树与 MaterialTheme，状态栏/导航栏图标随亮色/深色自动切换；设置保存在 `SettingsStore.themeMode`，可在「曲库来源 → 玻璃配色」点击主题卡片实时切换，调试版也可用 `--es dev_theme light|ocean|dark`。亮色模式为暖纸底 + 赤陶橙 CTA + 白瓷玻璃；海雾为深海蓝绿底 + 青色强调；玻璃 dock/迷你播放器/按钮/滑杆/胶囊的表面色与阴影按主题分别调整。已用真实夸克 FLAC 在亮色与海雾下验证 `PLAYING`、同步歌词与控件渲染，无 Shader/RenderEffect/崩溃。按用户要求，背景只用纯色或轻微渐变：曲库 Hero 卡移除了 Tempo 图标水印，只留克制的 Hero 渐变；页面背景保持纯色，Now Playing 仍按既有需求使用模糊封面作为背景。
 - **Keystore 加密实测**：输入测试用 Auth Key 与目标地址后，`shared_prefs/mcloud_secrets.xml` 中只有 IV+密文，搜索不到明文；重启 App 后可用同一 Keystore 密钥解密并自动重试。
 - **内嵌 tsnet 实测启动**：模拟器日志出现 `tsnet running state path .../files/tailnet/tailscaled.state`、`tsnet starting with hostname "mcloudmusic-android"`；使用故意无效的测试 key 时，控制面返回 `tailnet up: tsnet.Up: backend: invalid key: unable to validate API key`，App 正常显示错误且进程保持存活。
 - 模拟器验证中发现并修复了两个真实 Android 兼容问题：

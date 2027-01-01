@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -78,7 +77,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -199,6 +197,8 @@ internal fun QuarkRoot(
 internal fun SourcePickerScreen(
     current: String,
     onSelect: (String) -> Unit,
+    theme: AppThemeMode,
+    onTheme: (AppThemeMode) -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -239,7 +239,7 @@ internal fun SourcePickerScreen(
                 SourceOptionCard(
                     eyebrow = "PRIVATE LIBRARY · TAILNET",
                     title = "私有曲库 · 内嵌 Tailscale",
-                    description = "保留原有的深色唱片室风格，经内嵌 tsnet 访问 Mac mini 上的 Navidrome；无需系统 VPN App。",
+                    description = "保留原有的唱片室编辑风格，经内嵌 tsnet 访问 Mac mini 上的 Navidrome；无需系统 VPN App。",
                     bullets = listOf(
                         "连接 Mac mini 上的真实 Navidrome 曲库",
                         "继续使用专辑详情、同步歌词与搜索",
@@ -251,12 +251,80 @@ internal fun SourcePickerScreen(
                 )
             }
             item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("APPEARANCE", color = Accent, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
+                    Text("玻璃配色", color = Warm, fontFamily = FontFamily.Serif, fontSize = 28.sp, lineHeight = 34.sp)
+                    Text(
+                        "暮色是暖琥珀与深墨；晨光把背景换成暖纸色，让玻璃像磨砂白瓷；海雾用深海蓝绿托出青色折射。点一下即可实时切换。",
+                        color = Muted,
+                        fontSize = 11.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppThemeMode.entries.forEach { mode ->
+                            ThemeChip(mode = mode, selected = theme == mode, onClick = { onTheme(mode) }, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            item {
                 Text(
                     "切换来源不会删除另一边的登录、索引或缓存；正在播放的队列也不会被打断。",
                     color = Muted,
                     fontSize = 11.sp,
                     lineHeight = 18.sp,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeChip(mode: AppThemeMode, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val previewBg = when (mode) {
+        AppThemeMode.DARK -> Color(0xFF0A0A0C)
+        AppThemeMode.LIGHT -> Color(0xFFF3EDE3)
+        AppThemeMode.OCEAN -> Color(0xFF061820)
+    }
+    val previewSurface = when (mode) {
+        AppThemeMode.DARK -> Color(0xFF2C2528)
+        AppThemeMode.LIGHT -> Color(0xFFFFFFFF)
+        AppThemeMode.OCEAN -> Color(0xFF123B46)
+    }
+    val previewAccent = when (mode) {
+        AppThemeMode.DARK -> Color(0xFFF2A65A)
+        AppThemeMode.LIGHT -> Color(0xFFB9572F)
+        AppThemeMode.OCEAN -> Color(0xFF63D8D0)
+    }
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = InkSurface,
+        border = BorderStroke(1.dp, if (selected) Accent.copy(alpha = 0.75f) else Hairline),
+        modifier = modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Brush.linearGradient(listOf(previewBg, previewSurface))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.width(24.dp).height(8.dp).clip(RoundedCornerShape(999.dp)).background(previewAccent))
+                    Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(previewAccent.copy(alpha = 0.72f)))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (selected) {
+                    Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(Accent))
+                }
+                Text(mode.label, color = if (selected) Accent else Warm, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
     }
@@ -275,7 +343,7 @@ private fun SourceOptionCard(
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = InkSurface,
-        border = BorderStroke(1.dp, if (active) accent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(1.dp, if (active) accent.copy(alpha = 0.65f) else Hairline),
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -385,7 +453,7 @@ private fun QuarkLoginScreen(
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = InkSurface,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                    border = BorderStroke(1.dp, Hairline),
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 ) {
                     QuarkWebLogin(onLoggedIn = onLoggedIn)
@@ -402,7 +470,7 @@ private fun QuarkLoginScreen(
                     modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Surface(shape = RoundedCornerShape(22.dp), color = InkSurface, border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))) {
+                    Surface(shape = RoundedCornerShape(22.dp), color = InkSurface, border = BorderStroke(1.dp, Hairline)) {
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.Lock, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
@@ -430,10 +498,10 @@ private fun QuarkLoginScreen(
                         enabled = !checking,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1B1208)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                     ) {
                         if (checking) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFF1B1208), strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnAccent, strokeWidth = 2.dp)
                             Spacer(Modifier.width(10.dp))
                             Text("正在校验登录态…", fontWeight = FontWeight.SemiBold)
                         } else {
@@ -455,7 +523,7 @@ private fun LoginTab(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = if (selected) Accent.copy(alpha = 0.18f) else InkSurface,
-        border = BorderStroke(1.dp, if (selected) Accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(1.dp, if (selected) Accent.copy(alpha = 0.55f) else Hairline),
         modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable(onClick = onClick),
     ) {
         Text(
@@ -721,7 +789,7 @@ private fun QuarkFolderPickerScreen(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = InkSurface,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+                border = BorderStroke(1.dp, Hairline),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             ) {
                 Row(
@@ -743,7 +811,7 @@ private fun QuarkFolderPickerScreen(
                     Button(
                         onClick = { onSelect(current.first, if (current.first == "0") "夸克网盘" else current.second) },
                         shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1B1208)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                     ) {
                         Text("开始扫描", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
@@ -759,7 +827,7 @@ private fun FolderCard(folder: QuarkItem, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = InkSurface,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(1.dp, Hairline),
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick),
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -825,7 +893,7 @@ private fun QuarkScanningScreen(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = InkSurface,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                border = BorderStroke(1.dp, Hairline),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -833,13 +901,13 @@ private fun QuarkScanningScreen(
                         Text("扫描进度", color = Muted, fontSize = 11.sp)
                         Text("${progress.foldersScanned} / ${progress.foldersQueued} 个目录", color = Warm, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Box(modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)).background(Color.White.copy(alpha = 0.08f))) {
+                    Box(modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)).background(Hairline)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(progress.fraction.coerceAtLeast(0.04f))
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(Brush.horizontalGradient(listOf(Accent, Color(0xFFE8674F)))),
+                                .background(Brush.horizontalGradient(listOf(Accent, AccentEnd))),
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -864,7 +932,7 @@ private fun QuarkScanningScreen(
                 Button(
                     onClick = onRetry,
                     shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1B1208)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                 ) { Text("重试同步", fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1026,12 +1094,12 @@ private fun QuarkLibraryScreen(
                 }
             } else if (index.tracks.isEmpty()) {
                 item {
-                    Surface(shape = RoundedCornerShape(24.dp), color = InkSurface, border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))) {
+                    Surface(shape = RoundedCornerShape(24.dp), color = InkSurface, border = BorderStroke(1.dp, Hairline)) {
                         Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("这个目录里没有找到音频", color = Warm, fontFamily = FontFamily.Serif, fontSize = 24.sp)
                             Text("请确认所选目录包含 mp3、flac、m4a、wav 等音频文件；也可以换一个上级目录再试。", color = Muted, fontSize = 12.sp, lineHeight = 19.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = onChangeFolder, shape = RoundedCornerShape(999.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1B1208))) { Text("更换文件夹", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                                Button(onClick = onChangeFolder, shape = RoundedCornerShape(999.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) { Text("更换文件夹", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                                 OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(999.dp)) { Text("重新同步", fontSize = 12.sp) }
                             }
                         }
@@ -1101,16 +1169,19 @@ private fun QuarkHeroCard(
             .clip(RoundedCornerShape(28.dp))
             .background(
                 Brush.linearGradient(
-                    listOf(Color(0xFF3C2419), Color(0xFF21161A), InkSurface),
+                    listOf(HeroStart, HeroMid, InkSurface),
                 ),
             )
-            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(28.dp)),
+            .border(1.dp, Hairline, RoundedCornerShape(28.dp)),
     ) {
-        BrandMark(modifier = Modifier.size(176.dp).align(Alignment.TopEnd).offset(x = 56.dp, y = (-50).dp).alpha(0.17f))
         Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("QUARK DRIVE · DIRECT", color = Accent, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Surface(shape = RoundedCornerShape(999.dp), color = Color.Black.copy(alpha = 0.22f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isLightTheme) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.22f),
+                    border = BorderStroke(1.dp, Hairline),
+                ) {
                     Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (state.scanning) Accent else Good))
                         Spacer(Modifier.width(6.dp))
@@ -1132,11 +1203,11 @@ private fun QuarkHeroCard(
                     onClick = onRefresh,
                     enabled = !state.scanning,
                     shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1B1208), disabledContainerColor = Accent.copy(alpha = 0.45f), disabledContentColor = Color(0xFF1B1208).copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent, disabledContainerColor = Accent.copy(alpha = 0.45f), disabledContentColor = OnAccent.copy(alpha = 0.7f)),
                     contentPadding = PaddingValues(horizontal = 15.dp, vertical = 9.dp),
                 ) {
                     if (state.scanning) {
-                        CircularProgressIndicator(modifier = Modifier.size(15.dp), color = Color(0xFF1B1208), strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(15.dp), color = OnAccent, strokeWidth = 2.dp)
                     } else {
                         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
@@ -1146,7 +1217,7 @@ private fun QuarkHeroCard(
                 OutlinedButton(
                     onClick = onChangeFolder,
                     shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                    border = BorderStroke(1.dp, Hairline),
                     contentPadding = PaddingValues(horizontal = 15.dp, vertical = 9.dp),
                 ) {
                     Icon(Icons.Rounded.Folder, contentDescription = null, tint = Warm.copy(alpha = 0.8f), modifier = Modifier.size(15.dp))
@@ -1176,7 +1247,7 @@ private fun QuarkStat(value: String, label: String) {
 
 @Composable
 private fun QuarkBackgroundSyncCard(progress: QuarkScanProgress, index: QuarkIndex) {
-    Surface(shape = RoundedCornerShape(20.dp), color = InkSurface, border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))) {
+    Surface(shape = RoundedCornerShape(20.dp), color = InkSurface, border = BorderStroke(1.dp, Hairline)) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1186,13 +1257,13 @@ private fun QuarkBackgroundSyncCard(progress: QuarkScanProgress, index: QuarkInd
                 }
                 Text("${progress.foldersScanned} / ${progress.foldersQueued} 个目录", color = Muted, fontSize = 10.sp)
             }
-            Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp)).background(Color.White.copy(alpha = 0.08f))) {
+            Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp)).background(Hairline)) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progress.fraction.coerceAtLeast(0.04f))
                         .height(4.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Brush.horizontalGradient(listOf(Accent, Color(0xFFE8674F)))),
+                        .background(Brush.horizontalGradient(listOf(Accent, AccentEnd))),
                 )
             }
             Text(
@@ -1245,7 +1316,7 @@ private fun QuarkFeaturedCard(album: QuarkAlbum, onPlay: () -> Unit, onOpenAlbum
             Button(
                 onClick = onPlay,
                 shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1B1208)),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1356,7 +1427,7 @@ private fun QuarkAlbumDetailScreen(
                     Button(
                         onClick = { onPlay(album.tracks, 0) },
                         shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1B1208)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))

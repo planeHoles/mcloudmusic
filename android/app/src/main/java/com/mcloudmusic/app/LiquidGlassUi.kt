@@ -89,10 +89,18 @@ internal fun Modifier.liquidGlassDock(
         Shadow(
             radius = 26.dp,
             offset = DpOffset(0.dp, 9.dp),
-            color = Color.Black.copy(alpha = 0.38f),
+            color = Color.Black.copy(alpha = if (isLightTheme) 0.16f else 0.38f),
         )
     },
-    onDrawSurface = { drawRect(Color(0x4D171218)) },
+    onDrawSurface = {
+        drawRect(
+            when {
+                isLightTheme -> Color(0x73FFFBF4)
+                isOceanTheme -> Color(0x52051A24)
+                else -> Color(0x4D171218)
+            },
+        )
+    },
 )
 
 /** Floating glass capsule used by the mini player. */
@@ -112,20 +120,28 @@ internal fun Modifier.liquidGlassBar(
         Shadow(
             radius = 24.dp,
             offset = DpOffset(0.dp, 8.dp),
-            color = Color.Black.copy(alpha = 0.42f),
+            color = Color.Black.copy(alpha = if (isLightTheme) 0.16f else 0.42f),
         )
     },
     // Text rows scroll right behind this bar, so use a denser ink tint than
     // the Now Playing dock; it keeps the glass rim/refraction while avoiding
     // ghosted titles underneath the mini player.
-    onDrawSurface = { drawRect(Color(0xF2121118)) },
+    onDrawSurface = {
+        drawRect(
+            when {
+                isLightTheme -> Color(0xEDFFF9F0)
+                isOceanTheme -> Color(0xF2081A22)
+                else -> Color(0xF2121118)
+            },
+        )
+    },
 )
 
 /** Small glass chip, e.g. the source pill in Now Playing. */
 internal fun Modifier.liquidGlassPill(
     backdrop: Backdrop,
     shape: Shape = RoundedCornerShape(999.dp),
-    surface: Color = Color.Black.copy(alpha = 0.18f),
+    surface: Color? = null,
 ): Modifier = drawBackdrop(
     backdrop = backdrop,
     shape = { shape },
@@ -139,16 +155,24 @@ internal fun Modifier.liquidGlassPill(
         Shadow(
             radius = 12.dp,
             offset = DpOffset(0.dp, 4.dp),
-            color = Color.Black.copy(alpha = 0.28f),
+            color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.28f),
         )
     },
-    onDrawSurface = { drawRect(surface) },
+    onDrawSurface = {
+        drawRect(
+            surface ?: when {
+                isLightTheme -> Color(0x99FFFFFF)
+                isOceanTheme -> Color(0x8C08212B)
+                else -> Color.Black.copy(alpha = 0.18f)
+            },
+        )
+    },
 )
 
 /** Round glass button / slider thumb with a slight dispersion lens. */
 internal fun Modifier.liquidGlassOrb(
     backdrop: Backdrop,
-    surface: Color = Color.White.copy(alpha = 0.10f),
+    surface: Color? = null,
     shape: Shape = CircleShape,
     dispersion: Boolean = true,
 ): Modifier = drawBackdrop(
@@ -164,16 +188,18 @@ internal fun Modifier.liquidGlassOrb(
         Shadow(
             radius = 14.dp,
             offset = DpOffset(0.dp, 5.dp),
-            color = Color.Black.copy(alpha = 0.34f),
+            color = Color.Black.copy(alpha = if (isLightTheme) 0.16f else 0.34f),
         )
     },
-    onDrawSurface = { drawRect(surface) },
+    onDrawSurface = {
+        drawRect(surface ?: if (isLightTheme) Color.White.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.10f))
+    },
 )
 
 /** Thin glass slider track. */
 internal fun Modifier.liquidGlassTrack(
     backdrop: Backdrop,
-    surface: Color = Color.White.copy(alpha = 0.10f),
+    surface: Color? = null,
 ): Modifier = drawBackdrop(
     backdrop = backdrop,
     shape = { RoundedCornerShape(999.dp) },
@@ -187,10 +213,12 @@ internal fun Modifier.liquidGlassTrack(
         Shadow(
             radius = 8.dp,
             offset = DpOffset(0.dp, 3.dp),
-            color = Color.Black.copy(alpha = 0.25f),
+            color = Color.Black.copy(alpha = if (isLightTheme) 0.12f else 0.25f),
         )
     },
-    onDrawSurface = { drawRect(surface) },
+    onDrawSurface = {
+        drawRect(surface ?: if (isLightTheme) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.10f))
+    },
 )
 
 @Composable
@@ -198,7 +226,7 @@ internal fun LiquidGlassIconButton(
     backdrop: Backdrop,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    surface: Color = Color.White.copy(alpha = 0.10f),
+    surface: Color? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
@@ -242,14 +270,14 @@ internal fun LiquidGlassMiniPlayer(
                 .fillMaxWidth()
                 .height(2.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color.White.copy(alpha = 0.12f)),
+                .background(Hairline),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(max(fraction, 0.015f))
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Brush.horizontalGradient(listOf(Accent, Color(0xFFE8674F)))),
+                    .background(Brush.horizontalGradient(listOf(Accent, AccentEnd))),
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -289,14 +317,14 @@ internal fun LiquidGlassMiniPlayer(
                 if (state.buffering) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(19.dp),
-                        color = Color(0xFF1B1208),
+                        color = OnAccent,
                         strokeWidth = 2.dp,
                     )
                 } else {
                     Icon(
                         imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (state.isPlaying) "暂停" else "播放",
-                        tint = Color(0xFF1B1208),
+                        tint = OnAccent,
                         modifier = Modifier.size(25.dp),
                     )
                 }

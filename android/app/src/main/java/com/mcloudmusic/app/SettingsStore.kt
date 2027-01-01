@@ -32,6 +32,13 @@ class SettingsStore(context: Context) {
             prefs.edit().putString("source_mode", value.trim().ifEmpty { SOURCE_NAVIDROME }).apply()
         }
 
+    /** "dark" (Ember), "light" (Morning) or "ocean" (Tidal). */
+    var themeMode: String
+        get() = prefs.getString("theme_mode", "dark") ?: "dark"
+        set(value) {
+            prefs.edit().putString("theme_mode", value.trim().ifEmpty { "dark" }).apply()
+        }
+
     /** Quark session cookie: encrypted at rest with Android Keystore AES-256-GCM. */
     var quarkCookie: String
         get() = secrets.load(SECRET_QUARK_COOKIE) ?: ""
