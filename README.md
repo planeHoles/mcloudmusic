@@ -40,12 +40,15 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
 - Cookie 使用 Android Keystore **AES-256-GCM** 加密保存，退出登录即清理
 - 原生直连 `file/sort` 分页遍历目录、`file/download` 解析直链；**没有中间服务器**
 - 播放采用 20 MiB 定长 Range 分窗读取，绕过夸克 CDN 对开放式 Range 的限速
+- 分块响应会从 `Content-Range` 解析资源总字节数并返回给 Media3，修复无 Xing/VBRI 时长头的 CBR MP3 被显示为 `0:00` / 进度滑块满格的问题
 - 链接过期/401/403/412 自动刷新一次并重试
 
 ### 音乐
 
 - **多文件夹列表**：可为音乐页签添加多个夸克文件夹，各自维护独立缓存与扫描状态；点进文件夹才展示其中的专辑与歌曲
 - 专辑架 + 歌曲列表 + 搜索；支持 MP3 / FLAC / M4A 等常见音频
+- **歌曲删除**：在歌曲列表或专辑详情**向左/向右滑动**歌曲行，滑出 Liquid Glass 删除动效；松手后确认一次，即**同时从列表移除并永久删除夸克网盘原文件**。滑动样式可在「更多操作 → 歌曲删除动效…」中切换并持久保存：清水透镜 / 流光水波 / 磨砂雾面 / 水滴聚焦（默认）
+- **真实总时长**：无 Xing/VBRI 时长头的 CBR MP3（如 U 盘合集）通过资源总大小估算时长，在「正在播放」显示真实总时长并正常推进
 - 封面与歌词：优先使用目录内 `cover.*` 与同名 `.lrc`；若文件夹没有封面/歌词（如「U盘车载专用」这类合集），自动解析 MP3 的 ID3v2 标签：标题/歌手/专辑、内嵌 APIC 封面（同目录共享缓存、并发限流+失败重试）与 USLT 歌词；兼容「歌手 - 歌名」「歌手-歌名」「歌名--歌手」文件名与字段颠倒，歌词按 **网易云歌词 → LRCLIB** 顺序匹配（清洗 Live/Remix/音质描述括号，严格校验规范化歌名与歌手避免同名错配；纯音乐/DJ 混音/有声节目等无歌词曲目显示“暂无歌词”）
 - 沉浸式「正在播放」：模糊封面背景、同步歌词、白瓷玻璃控制栏、暮色/晨光两套主题
 - 后台播放、MediaSession 通知栏/锁屏控制
@@ -55,6 +58,7 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
 
 - 底部悬浮玻璃双页签「音乐 / 视频」；视频有自己的文件夹列表与缓存索引
 - **自动封面帧**：通过夸克视频预览接口按需获取 640×360 海报帧并本地缓存，列表不再只是黑色占位
+- **视频删除**：在视频库**长按卡片约 0.7 秒**，水波纹扩散并显示「继续按住 / 松手删除」；达到时长后松手弹出确认框，确认后**同时移出视频列表并永久删除夸克网盘原文件**。短按正常进入播放，提前松手或手指移出取消；播放页的按住 2× 快进不受影响
 - 独立 ExoPlayer 视频播放页：竖屏 16:9 视频区 + 播放控制面板，横屏全屏
 - 字幕：自动匹配同目录 `srt / vtt / ass / ssa`，也可从系统文件选择器选择本地字幕；Compose 叠加层渲染
 - 倍速：0.5× / 0.75× / 1× / 1.25× / 1.5× / 2×
@@ -77,7 +81,7 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
 - Apple 风格极简界面：大标题、内容优先封面、悬浮玻璃页签/迷你播放器、自动弹性的文件夹列表
 - 自研「圆角律动 · 暮色」自适应图标：炭黑暖底 + 琥珀柔光 + 7 根圆角声柱，含 monochrome 主题图标层
 - 暮色（默认，炭黑 + 琥珀橙）/ 晨光（纯白 + 玫红）两套主题
-- R8 代码压缩 + 资源压缩 Release 构建：完整功能 APK 约 **9.22 MB**（含四 ABI 的 FFmpeg 音频解码库与听歌识曲；不含 FFmpeg 时约 3.2 MB）
+- R8 代码压缩 + 资源压缩 Release 构建：完整功能 APK 约 **9.24 MB**（含四 ABI 的 FFmpeg 音频解码库与听歌识曲；不含 FFmpeg 时约 3.2 MB）
 - 无广告、无统计 SDK、无第三方追踪
 
 ## 界面截图
@@ -131,6 +135,10 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
   <img src="docs/screenshots/09-recognize.jpg" width="280" alt="听歌识曲" /><br />
   <sub><b>听歌识曲</b> · 长按桌面图标唤起，边听边识别，通常 4–7 秒出结果（最多约 10 秒）</sub>
 </p>
+<p align="center">
+  <img src="docs/screenshots/10-video-longpress-ripple.png" width="280" alt="视频长按水波纹删除" /><br />
+  <sub><b>视频删除</b> · 长按卡片约 0.7 秒出现水波纹，显示「松手删除」后松开确认，同时从列表和网盘彻底删除</sub>
+</p>
 
 ## 快速开始
 
@@ -154,12 +162,21 @@ APK 使用 debug keystore 签名（便于个人侧载与覆盖升级）。如需
 - 进入「视频」页签，点右上角 **＋** 选择视频文件夹；无需先添加音乐
 - 在文件夹列表里点进去就是该文件夹的专辑/歌曲或视频；顶栏返回按钮回到文件夹列表
 - 文件夹卡片的 `…` 可重新同步或从列表移除（不会删除云盘文件）
+- 删除/隐藏记录按目录持久保存：重启、刷新或重新扫描仍保持；只有移除并重新导入该目录才清空隐藏记录（已彻底删除的云盘原文件无法恢复）
 
 ### 4. 播放
 
 - **音乐**：点歌曲开始播放，底部迷你播放器可进入「正在播放」；返回键会回到原来所在的文件夹/专辑
 - **视频**：点视频进入播放页；竖屏看详情/字幕/进度，点「横屏」全屏；按住画面 2× 快进，松开恢复
 - **听歌识曲**：长按桌面 QuarkMedia 图标，点「听歌识曲」；把手机靠近正在播放的音乐，应用会在聆听过程中提前尝试识别，通常几秒出结果，未命中最多继续听到约 10 秒
+
+### 5. 删除歌曲 / 视频
+
+- **歌曲**：在歌曲列表或专辑页向左或向右滑动歌曲行，滑出 Liquid Glass 覆盖层后松手，确认框只有「彻底删除」一个删除按钮
+- **视频**：在视频库长按视频卡片约 0.7 秒，等水波纹铺满并出现「松手删除」后松开，再确认「彻底删除」
+- 两种删除都会**同时移除列表并永久删除夸克网盘中的原文件，无法恢复**；短按/提前松手不会触发
+- **移除目录**（文件夹卡片 `…` → 从列表移除）只清理本机列表、索引、缓存和隐藏记录，**不会删除任何云端文件**
+- 歌曲滑动玻璃样式在文件夹列表右上角「更多操作 → 歌曲删除动效…」切换（清水透镜 / 流光水波 / 磨砂雾面 / 水滴聚焦，默认水滴聚焦），选择会持久保存
 
 ## 从源码构建
 
@@ -183,7 +200,7 @@ cd android
 - Debug：`android/app/build/outputs/apk/debug/app-debug.apk`
 - Release：`android/app/build/outputs/apk/release/app-release.apk`
 
-当前版本：`v0.14.1` / `versionCode 27`。Release 体积 **9,220,794 字节（约 9.22 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
+当前版本：`v0.15.0` / `versionCode 28`。Release 体积 **9,241,258 字节（约 9.24 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
 
 ## 为什么是 Cloud-native
 
@@ -207,12 +224,12 @@ Jetpack Compose (Material 3 + Liquid Glass Backdrop)
   │    └─ 多文件夹独立缓存索引（quark-index-<hash>.json / quark-video-index-<hash>.json）
   │
   ├─ QuarkClient (OkHttp + Cookie 轮转 + AES-256-GCM Keystore)
-  │    ├─ file/sort 分页、file/download 直链解析
+  │    ├─ file/sort 分页、file/download 直链解析、file/delete 永久删除
   │    ├─ 视频预览接口 → 640×360 海报帧
   │    └─ 二维码登录（ZXing）与短信 WebView
   │
   └─ Media3 ExoPlayer
-       ├─ QuarkDataSource：20 MiB 定长 Range 分窗、seek 续传、401/403/412 重试
+       ├─ QuarkDataSource：20 MiB 定长 Range 分窗、从 Content-Range 返回资源总长、seek 续传、401/403/412 重试
        ├─ QuarkRenderersFactory：平台 MediaCodec 音频优先 + FFmpeg 音频软解兜底
        ├─ 独立视频 ExoPlayer + Compose 字幕叠加层
        └─ 前台 PlaybackService + MediaSession（音乐后台播放）
@@ -233,11 +250,11 @@ RecognizerActivity（桌面长按「听歌识曲」快捷方式）
 
 ### 工程数据
 
-- Android JVM 单测：**44/44** 通过（`ModelsTest`、`QuarkModelsTest`、`LrcParserTest`、`VideoModelsTest`、`VideoSubtitleTest`、`QuarkRangeTest`、`LibraryFoldersTest`、`SongRecognizerTest`、`MusicTagTest`）
+- Android JVM 单测：**45/45** 通过（`ModelsTest`、`QuarkModelsTest`、`LrcParserTest`、`VideoModelsTest`、`VideoSubtitleTest`、`QuarkRangeTest`、`LibraryFoldersTest`、`SongRecognizerTest`、`MusicTagTest`；其中 `QuarkRangeTest` 新增 Content-Range 总长解析测试）
 - 听歌识曲测试：`SongRecognizerTest` 6/6（含与上游一致的指纹长度/hash 基准、头部格式、静音无峰值、重采样音高、响应解析）；仪器/模拟器流程验证了长按快捷方式菜单、权限弹窗、聆听、识别请求与「没有听清」结果
 - Android 仪器测试：`FfmpegSupportTest`（FFmpeg 加载 + DTS/DTS-HD/AC3/EAC3/TrueHD/AAC/FLAC/MP3 格式支持）、`PlaybackServiceTest`（MediaSession + ExoPlayer + 循环 HTTP WAV）通过
 - 模拟器冷启动（`am start -W`，同 AVD）：debug v0.10.4 中位数 657 ms → release v0.11.0 中位数 **259 ms**（约 2.5×，仅代表模拟器冷启动指标）
-- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.22 MB（9,220,794 字节，v0.14.1：FFmpeg 音频软解 + 听歌识曲 + ID3/网易云歌词 + 视频控制层自动隐藏）**
+- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.24 MB（9,241,258 字节，v0.15.0：FFmpeg 音频软解 + 听歌识曲 + ID3/网易云歌词 + 视频控制层自动隐藏 + MP3 时间轴修复 + 滑动/长按删除）**
 
 ## 项目结构
 
@@ -245,7 +262,7 @@ RecognizerActivity（桌面长按「听歌识曲」快捷方式）
 .
 ├── android/                       Android 原生 App（主项目）
 │   ├── app/src/main/java/...      Kotlin 源码
-│   ├── app/src/test/...           JVM 单元测试（36 项）
+│   ├── app/src/test/...           JVM 单元测试（45 项）
 │   ├── app/src/androidTest/...    Android 仪器测试
 │   ├── app/proguard-rules.pro      Release R8 规则
 │   └── README.md                  Android 详细开发/验证记录
@@ -289,7 +306,7 @@ RecognizerActivity（桌面长按「听歌识曲」快捷方式）
 
 ## English
 
-**QuarkMedia** is a minimal, cloud-native Android music & video player that streams directly from your Quark Drive. Mobile data is cheap; phone storage is precious. Media files are never downloaded—only small metadata indexes and on-demand artwork/subtitle caches are kept locally. No NAS, no desktop server, no VPN. Just a clean Apple-inspired glass UI, multi-folder music and video libraries, synchronized lyrics, video subtitles, 0.5×–2× playback, press-and-hold 2× fast-forward, and DTS/AC3/TrueHD software audio fallback. Long-press the app icon for **Shazam-powered song recognition**. Licensed MIT for original code; the bundled Jellyfin FFmpeg decoder is GPL-3.0 and the ported song-recognizer code is GPL-3.0-or-later.
+**QuarkMedia** is a minimal, cloud-native Android music & video player that streams directly from your Quark Drive. Mobile data is cheap; phone storage is precious. Media files are never downloaded—only small metadata indexes and on-demand artwork/subtitle caches are kept locally. No NAS, no desktop server, no VPN. Just a clean Apple-inspired glass UI, multi-folder music and video libraries, synchronized lyrics, video subtitles, 0.5×–2× playback, press-and-hold 2× fast-forward, and DTS/AC3/TrueHD software audio fallback. Songs can be swiped sideways (clear water-glass delete style selectable in-app), while video cards are held for a water ripple before releasing into the single permanent-delete confirmation; both remove the list entry and permanently delete the Quark Drive file, while removing a folder only clears local state. Long-press the app icon for **Shazam-powered song recognition**. Licensed MIT for original code; the bundled Jellyfin FFmpeg decoder is GPL-3.0 and the ported song-recognizer code is GPL-3.0-or-later.
 
 <div align="center">
   <sub>QuarkMedia · 把云盘当硬盘，把手机还给生活。</sub>

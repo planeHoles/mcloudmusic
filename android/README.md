@@ -360,3 +360,37 @@ cd android
   - 视频播放结束状态控件保持显示（出现「重播」）；无 FATAL/PlaybackException。截图：`artifacts/android/v0132-portrait-controls-hidden.png`、`v0132-landscape-controls.png`、`v0132-landscape-controls-hidden.png`。
 - JVM 单测 **44/44** 通过。
 - APK：`artifacts/android/QuarkMedia-release-0.14.1.apk`，9,220,794 字节（约 9.22 MB），SHA-256 `75e6a101d471bbf73e66558a03156582a63628bce423a710a937cf5473875717`，versionName 0.14.1 / versionCode 27。
+
+## v0.15.0 MP3 时间轴修复 + 歌曲滑动玻璃删除 + 视频长按水波纹删除
+
+- **时间轴修复**
+  - 根因：这些 CBR MP3 没有 Xing/VBRI 时长头，Media3 需要使用资源总字节数 ÷ 码率估算时长；v0.9.1 的 20 MiB 分块 Range 改造后，`QuarkDataSource.open()` 对开放式 DataSpec 返回了 `C.LENGTH_UNSET`，导致 duration 不可用，界面显示 `0:00` 且滑块槽位满格。
+  - `QuarkRange.kt` 新增 `parseContentRangeTotal()`，从 `Content-Range: bytes a-b/total` 解析完整资源大小；`QuarkRangeTest` 新增测试（该测试类 6 项，JVM 合计 45 项）。
+  - `QuarkPlayback.kt` 的 `QuarkDataSource` 在 `openChunk()` 的 `delegate.open(prepared)` 后读取响应头并记录 `resourceLength`；`open()` 对开放式请求返回 `resourceLength - dataSpec.position`，有界请求仍返回 `remaining`。
+  - 隔离模拟器实测：使用同一首真实 MP3《难得有情人》的临时副本（放在隔离测试文件夹，经夸克直连播放），Now Playing 显示 `0:17 / 3:46`，随后推进到 `0:27`，总时长保持 `3:46`，无 PlaybackException。当前测试环境网页 Cookie 对该 U 盘合集原始分享保存文件的 `file/download` 返回 `21001 file not found`（CLI 授权通道可正常下载），因此验证使用同一文件的临时副本；未触碰或删除真实合集文件。
+- **永久删除 API 与本地状态**
+  - `QuarkClient.deleteFile(cookie, fid)`：`POST /1/clouddrive/file/delete?pr=ucpro&fr=pc`，JSON `{"action_type":2,"filelist":[fid],"exclude_fids":[]}`；先 `drive-pc.quark.cn` 后 `drive.quark.cn`；继续使用 `postApi` 的 Cookie 轮转、401/403 处理和 429 重试；仅当 `status in 200..299 && code == 0` 视为成功，同时清除直链缓存。
+  - 控制器新增 `deleteTrackFromCloud(folderFid, trackId)` 与 `deleteVideoFromCloud(folderFid, videoId)`：先调用网盘彻底删除，成功后再清本地封面/歌词/视频缩略图缓存并从列表移除；`removeTrackFromList` / `removeVideoFromList` 私有化，仅作为成功后的本地簿记，不再暴露“仅列表删除”。
+  - 隐藏记录按导入目录的 FID 持久化（`hidden_music_by_folder_v1` / `hidden_video_by_folder_v1`，JSON map）；重启、刷新或重新扫描仍保持移除状态。`removeFolder` 只删除本机列表项、缓存索引和该目录隐藏记录，**绝不调用网盘删除接口**。
+- **歌曲：左右滑动清水玻璃删除（`SwipeDeleteUi.kt`）**
+  - 歌曲列表与专辑详情中，歌曲行**向左或向右**滑动均会显示 Liquid Glass 覆盖层，覆盖当前行并提示「继续滑动 / 松手删除」；超过约 34% 宽度松手弹出确认框。
+  - 关键实现：覆盖层由屏幕级 `SwipeDeleteOverlayHost` 绘制为列表 `glassBackdropSource` 的**同级兄弟**，避免在 backdrop source 子树内再次 `drawBackdrop` 递归引用导致模拟器 RenderThread SIGSEGV；条目仅负责手势与上报根坐标/进度。
+  - 提供四种可切换并持久化的玻璃效果（`SwipeGlassStyle`）：`CLEAR` 清水透镜（强折射 + 色散）、`SHIMMER` 流光水波（折射 + 流动白色水光）、`FROST` 磨砂雾面（14dp 强模糊、柔和表面）、`DROP` 水滴聚焦（右侧水滴透镜 + 行描边，默认）。入口：文件夹列表「更多操作 → 歌曲删除动效…」，`SettingsStore.deleteGlassStyle` 保存；水滴内图标与文字使用 18dp 水平内边距，确保完整包在水滴内。
+- **视频：长按水波纹删除（`HoldDeleteUi.kt`）**
+  - 视频库卡片长按约 700ms：Canvas 绘制半透明蓝色水膜、径向光斑和三圈循环扩散水波，并显示「继续按住 / 松手删除」；达到时长后松手才弹出同一删除确认框。
+  - 短按仍进入播放器，提前松手或手指移出取消；视频播放页的按住 2× 快进逻辑不变，互不冲突。
+  - 视频卡片不再使用左右滑动玻璃；删除样式设置仅作用于歌曲列表，对话框与选择器中有说明。
+- **统一确认框**
+  - 删除确认框只保留一个「彻底删除」动作与取消：同时从列表和夸克网盘永久删除原文件，无法恢复；不再提供“仅从列表移除”选项。删除使用柔和的暖橙色图标/描边（不再使用红色覆盖层）。
+- **实测记录（隔离 qmtest / emulator-5556，debug v0.15.0，2026-01-01）**
+  - 时间轴：真实 MP3 副本 Now Playing `0:17 / 3:46` → `0:27 / 3:46`，无错误。
+  - 歌曲右滑与左滑均显示水滴玻璃；松手后单一确认框；确认后行消失，CLI 查看夸克网盘对应临时文件已消失。
+  - 视频长按 1.4s 截到水波纹与「松手删除」；松手后弹确认框；此前验证视频彻底删除后云端文件消失；短按正常进入播放器。
+  - 目录安全：从应用移除视频测试目录后，CLI 确认夸克网盘测试视频仍在；临时测试文件与测试目录随后清理，第三方 API 搜索该目录 0 个结果，未删除任何真实媒体文件。
+  - 样式选择：菜单显示四种效果，默认 ✓ 水滴聚焦；切到流光水波与切回水滴聚焦均写入 SharedPreferences。
+  - 原生崩溃复查：重构后左右滑动/长按均无 FATAL、SIGSEGV 或 PlaybackException。
+- **构建与产物**
+  - clean worktree 基于 HEAD `27e4367`；`./gradlew :app:testDebugUnitTest :app:assembleRelease` 通过。
+  - JVM 单测 **45/45**（`QuarkRangeTest` 6 项）。
+  - Release：`artifacts/android/QuarkMedia-release-0.15.0.apk`，**9,241,258 字节（约 9.24 MB）**，SHA-256 `747a238cf8589d012edfcf9766eb2b2cf86b06c391fc336064910a4ce8bcb003`，`versionName 0.15.0 / versionCode 28`，`application-label: QuarkMedia`。
+  - 效果对比截图：`artifacts/android/delete-style-options.png`（A/B/C/D），水滴最终效果见 `docs/screenshots/11-delete-style-options.png`（仅预览，不作为默认样式依据：默认 DROP）。

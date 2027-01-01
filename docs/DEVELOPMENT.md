@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.14.1，versionCode 27，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.22 MB（9,220,794 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
+APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.15.0，versionCode 28，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.24 MB（9,241,258 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
 
 ### 8.3 模拟器实测
 
@@ -431,3 +431,21 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.14
   - `holdForDoubleSpeed` 改为可组合 Modifier + `rememberUpdatedState`，`detectTapGestures(onPress)` 内手动判定 <300ms 短按切换控制层，长按仍触发 2× 快进，松开（含取消）恢复原倍速。
 - 隔离模拟器（qmtest/emulator-5556，debug）验证：竖屏 3 秒控件可见，再 4 秒后仅剩「视频」返回栏，轻点视频中心控件重现；横屏 1 秒控件可见，3.5 秒后进度/标题/按钮全部隐藏，轻点中心重现；播放结束时控件保持显示；无 FATAL/PlaybackException。截图：`v0132-portrait-controls-hidden.png`、`v0132-landscape-controls.png`、`v0132-landscape-controls-hidden.png`。
 - JVM 单测 44/44；Release v0.14.1 / versionCode 27：9,220,794 字节，SHA-256 `75e6a101d471bbf73e66558a03156582a63628bce423a710a937cf5473875717`。
+
+## v0.15.0 MP3 时间轴修复 + 歌曲滑动玻璃删除 + 视频长按水波纹删除
+
+- **MP3 时间轴 0:00 修复**
+  - 根因：U 盘合集等 CBR MP3 无 Xing/VBRI 时长头，Media3 需用资源总字节数 ÷ 码率估算时长；v0.9.1 分块 Range 后 `QuarkDataSource.open()` 对开放式请求返回 `C.LENGTH_UNSET`，duration 不可用，UI 显示 `0:00` 且滑块满格。
+  - `QuarkRange.kt` 新增 `parseContentRangeTotal()`（解析 `Content-Range: bytes a-b/total`）；`QuarkPlayback.kt` 的 `QuarkDataSource.openChunk()` 在 delegate.open 后读取响应头并记录总长；`open()` 对开放式请求返回 `resourceLength - position`，有界请求仍返回 `remaining`。`QuarkRangeTest` 新增解析测试（JVM 合计 45/45）。
+  - 隔离模拟器用同一首真实《难得有情人》MP3 的临时副本经夸克直连播放：Now Playing `0:17 / 3:46` → `0:27 / 3:46`，无 PlaybackException。该分享保存文件在当前网页 Cookie 下 `file/download` 返回 21001（CLI OpenAPI 可下载），故用同文件副本验证；真实合集未改动。
+- **永久删除 API**
+  - `QuarkClient.deleteFile()` 调用 `POST /1/clouddrive/file/delete?pr=ucpro&fr=pc`，`action_type=2`、`filelist=[fid]`、`exclude_fids=[]`；先 drive-pc 后 cdn；沿用 Cookie 轮转/401/403/429；仅 `status 2xx && code==0` 成功，并清直链缓存。
+  - `QuarkLibraryController.deleteTrackFromCloud(folderFid, trackId)` / `QuarkVideoController.deleteVideoFromCloud(folderFid, videoId)` 先删云端，成功后再清本地封面/歌词/视频缩略图缓存与列表项；`removeTrackFromList` / `removeVideoFromList` 私有化，仅作成功后本地簿记。隐藏记录按目录 fid 持久化（`hidden_music_by_folder_v1` / `hidden_video_by_folder_v1`），重启/刷新/重扫仍保持；`removeFolder` 只清本机列表/索引缓存/该目录隐藏记录，**不调用任何云端删除接口**。
+- **歌曲：左右滑动清水玻璃删除（`SwipeDeleteUi.kt`）**
+  - 歌曲列表与专辑详情中，歌曲行左右滑动均可，覆盖层由屏幕级 `SwipeDeleteOverlayHost` 作为列表 `glassBackdropSource` 的同级兄弟绘制（避免在 backdrop 源子树内递归 `drawBackdrop` 引发 RenderThread SIGSEGV）；滑过约 34% 宽度松手弹单一确认框。
+  - `SwipeGlassStyle` 四种可选并可持久化（`SettingsStore.deleteGlassStyle`）：`CLEAR` 清水透镜、`SHIMMER` 流光水波、`FROST` 磨砂雾面、`DROP` 水滴聚焦（默认）。入口：文件夹列表「更多操作 → 歌曲删除动效…」。水滴内图标/文字使用 18dp 水平内边距，保证完整位于水滴内。
+- **视频：长按水波纹删除（`HoldDeleteUi.kt`）**
+  - 视频库卡片长按约 700ms：Canvas 半透明蓝色水膜 + 径向光斑 + 三圈循环扩散水波，显示「继续按住 / 松手删除」；达到时长后松手才弹删除确认。短按仍进入播放，提前松手或手指移出取消；播放页按住 2× 快进不变。视频不再使用左右滑动玻璃，歌曲样式选择器仅作用于歌曲列表。
+- **统一确认**：删除弹窗只保留一个「彻底删除」+ 取消，同时从列表和网盘永久删除原文件；不再提供“仅从列表移除”。强调色为柔和暖橙，非红色覆盖层。
+- **实测（隔离 qmtest / emulator-5556，debug v0.15.0）**：真实 MP3 时长 `0:17 / 3:46` → `0:27 / 3:46`；歌曲左右滑动水滴玻璃与单一确认成功，确认后 CLI 查网盘文件消失；视频长按 1.4s 截到水波纹与「松手删除」，松手弹确认，短按正常打开播放器；移除视频目录后 CLI 确认网盘测试文件仍在；四种样式菜单可切换且默认 ✓水滴聚焦，切换/恢复均持久化；重构后无 SIGSEGV/FATAL；所有临时测试文件与测试目录已清理（第三方 API 搜索 0 结果），未删除真实媒体。
+- **构建**：clean worktree 基于 HEAD `27e4367`，JVM **45/45**；Release v0.15.0 / versionCode 28：**9,241,258 字节（约 9.24 MB）**，SHA-256 `747a238cf8589d012edfcf9766eb2b2cf86b06c391fc336064910a4ce8bcb003`。截图：`docs/screenshots/10-video-longpress-ripple.png`、`docs/screenshots/11-delete-style-options.png`。
