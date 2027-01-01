@@ -298,7 +298,7 @@ cd android
 - 指纹与查询：
   - `SongSignature.kt`：完整移植 `song-recognizer`（KnightHat，GPL-3.0-or-later）的 Shazam 签名算法（FFT 2048 / hop 128、4 个频段峰值提取、4 通道打包、CRC32、Base64），仅将 Base64 改为 `java.util.Base64`。算法原始来源为 Metrolist ShazamSignatureGenerator 与 SongRec。
   - `ShazamRecognizer.kt`：使用现有 OkHttp + org.json 实现 `POST https://amp.shazam.com/discovery/v5/{lang}/{country}/android/-/tag/{uuid}/{uuid}`，请求体 `signature.uri/samplems/timestamp`、`timestamp`、`timezone`；使用系统语言/国家/时区；同一进程请求最小间隔 3 秒；404 或 200 但无 `track` 均视为无匹配，不误报网络错误；解析 `track.title/subtitle`、`sections` 中 `SONG` 的 `Album`、`images.coverarthq/coverart` 与 `share.href`。
-  - 测试：新增 `SongRecognizerTest` 6/6 通过——噪声指纹长度 13241 / String.hashCode -771824122 与上游基准一致、`data:audio/vnd.shazam.sig;base64,gCX+y` 头部、纯静音 0 峰值、44.1k→16k 重采样误差 ≤2、Shazam track JSON 解析、no-match/坏 JSON 返回 null。JVM 单测合计 **42/42**（含 `MusicTagTest` 6 项）。
+  - 测试：新增 `SongRecognizerTest` 6/6 通过——噪声指纹长度 13241 / String.hashCode -771824122 与上游基准一致、`data:audio/vnd.shazam.sig;base64,gCX+y` 头部、纯静音 0 峰值、44.1k→16k 重采样误差 ≤2、Shazam track JSON 解析、no-match/坏 JSON 返回 null。JVM 单测合计 **44/44**（含 `MusicTagTest` 8 项）。
 - 模拟器验证（隔离的 Android 16 AVD）：`adb shell pm grant … RECORD_AUDIO` 后启动 `RecognizerActivity`，界面显示「正在聆听…」「请把手机靠近正在播放的音乐；会边听边识别」，采集进度约 23% → 58% → 96%；静音麦克风无峰值时提前请求快速返回，10 秒最终结果为「没有听清 / 请靠近音源、调大音量，保持环境安静后再试一次」，进程存活、无 FATAL/PlaybackException。曾修复把 200 无 `track` 响应误报为「识别结果解析失败」的问题。真实音乐在 4–7 秒提前命中的耗时需要真机播放音乐验证；静音环境无法产生指纹峰值。
 - 许可：新增 `licenses/SONG-RECOGNIZER-GPL-3.0.txt`，更新 `THIRD_PARTY_NOTICES.md`。`SongSignature.kt` 与 `ShazamRecognizer.kt` 文件头保留 GPL-3.0-or-later 声明及上游归属。Shazam 无公开 API，该功能调用其未公开 Android 端点，可能受官方调整、限流或网络环境影响；与 Shazam 官方无关。
 - 体积与性能：新增代码约 700 行 Kotlin，复用现有 OkHttp/Coil/Compose，无新增依赖；Release v0.13.1 / versionCode 25 为 **9,204,410 字节（约 9.20 MB）**，仍低于 10 MB；冷启动仍为 R8 Release。
@@ -343,4 +343,20 @@ cd android
   - 清空 debug APK 的 `files/quark-covers/tag-*.img` 缓存后重新打开 U盘合集，首屏加载 6 张专辑封面；连续向左滑动专辑架 6 次，封面缓存从 6→9→11→14→16→18→**20**（20 个分类文件夹全部加载成功），无永久失败。
   - 模拟器真实播放《一千零一个愿望》：NowPlaying 头部显示 ID3 标签「一千零一个愿望 / 4 IN LOVE · 律动车载音乐」与内嵌封面；网易云歌词成功返回，界面显示「明天就像是盒子里的巧克力糖…」等同步歌词（`source=netease`，52 行）。截图：`artifacts/android/v014-release-netease-nowplaying.png`。
   - 反例校验：`Brian、Higher`、`透明`（带泪的鱼）等网易云无可信匹配时不显示其它歌手的同名歌词；`4 IN LOVE` 等主流曲目可正常命中。该批文件中 DJ 混音、纯音乐、有声节目等本身没有歌词，会显示「这首歌暂无歌词」，这是诚实结果而非加载失败。
-  - JVM 单测 44/44 通过（`MusicTagTest` 扩展至 8 项，新增清洗标题/歌手、标题-only 限制测试）；Release v0.14.0（versionCode 26）9,204,406 字节，SHA-256 `d619cda9cc470c761af33f5269e592496fe375841fa5cbedfbae76e29d7bcde7`；验证结束 force-stop，无播放。
+  - JVM 单测 44/44 通过（`MusicTagTest` 扩展至 8 项，新增清洗标题/歌手、标题-only 限制测试）；Release v0.14.1（versionCode 27，含 v0.14.1 自动隐藏控制层）9,220,794 字节，SHA-256 `75e6a101d471bbf73e66558a03156582a63628bce423a710a937cf5473875717`；验证结束 force-stop，无播放。
+
+
+## v0.14.1 视频控制层自动隐藏
+
+- 用户反馈视频播放时时间轴、标题和其他干扰信息一直显示。`VideoPlayerScreen` 新增 `controlsVisible` / `controlsInteraction` / `speedMenuOpen`：
+  - 播放中且无操作约 **3 秒** 后自动淡出（`AnimatedVisibility` fadeIn/fadeOut）；轻点画面通过 `onVideoTap` 重新显示，若正在播放再次轻点则隐藏。
+  - 暂停、播放结束、缓冲、出错时保持可见（`LaunchedEffect(playing, ended, error)`）；打开倍速菜单或按住 2× 时不会自动隐藏。
+  - 横屏：隐藏顶部返回/标题栏、上下渐变遮罩和底部 VideoControlPanel（进度条/时间/字幕/倍速/横屏按钮）；字幕保留，底部间距随控制层显示状态在 148dp/32dp 间动画过渡。
+  - 竖屏：保留顶部「视频」返回栏，隐藏下方标题、字幕卡片、进度/控制面板与下一个视频区域。
+  - 任何控制操作（拖动进度、播放/暂停、字幕开关、选择字幕、倍速、横竖屏、下一个视频）都会重置 3 秒计时；`holdForDoubleSpeed` 改为可组合 `Modifier`，用 `rememberUpdatedState` 避免手势捕获过期状态；短按（<300ms）触发控制层切换，长按仍是 2× 快进/松开恢复。
+- 隔离 Android 16 模拟器（qmtest/emulator-5556，debug v0.14.x）实测：
+  - 竖屏播放约 3 秒时控件可见（`0:03`、`横屏`、`无字幕` 等），再过 4 秒后只剩顶部「视频」返回栏；轻点视频中心后控件重新出现（`0:12` 等）。
+  - 横屏播放：1 秒时控制条/标题可见；3.5 秒后进度、标题、按钮全部隐藏；轻点中心后控制条重新显示（`0:10`）。
+  - 视频播放结束状态控件保持显示（出现「重播」）；无 FATAL/PlaybackException。截图：`artifacts/android/v0132-portrait-controls-hidden.png`、`v0132-landscape-controls.png`、`v0132-landscape-controls-hidden.png`。
+- JVM 单测 **44/44** 通过。
+- APK：`artifacts/android/QuarkMedia-release-0.14.1.apk`，9,220,794 字节（约 9.22 MB），SHA-256 `75e6a101d471bbf73e66558a03156582a63628bce423a710a937cf5473875717`，versionName 0.14.1 / versionCode 27。

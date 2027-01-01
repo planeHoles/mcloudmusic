@@ -59,6 +59,7 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
 - 字幕：自动匹配同目录 `srt / vtt / ass / ssa`，也可从系统文件选择器选择本地字幕；Compose 叠加层渲染
 - 倍速：0.5× / 0.75× / 1× / 1.25× / 1.5× / 2×
 - **按住画面 2× 快进**，松开恢复之前选择的倍速
+- **控制层自动隐藏**：播放中约 3 秒无操作，时间轴、标题/控制面板与竖屏下方信息自动淡出；轻点画面重新显示，再点隐藏；暂停、播放结束、缓冲时保持显示；打开倍速菜单或按住 2× 时不自动隐藏；横屏字幕保留，控制层隐藏时自动下移
 - 进度拖动、播放/暂停/重播、横竖屏切换、下一个视频
 - **FFmpeg 音频软解兜底**：DTS / DTS-HD、AC3 / EAC3、TrueHD / MLP、AAC、ALAC、FLAC、MP3；平台硬解优先，遇到手机不支持的影片音轨时自动软解，解决这类 DTS/AC3 片源“有画面没声音”的问题
 
@@ -76,7 +77,7 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
 - Apple 风格极简界面：大标题、内容优先封面、悬浮玻璃页签/迷你播放器、自动弹性的文件夹列表
 - 自研「圆角律动 · 暮色」自适应图标：炭黑暖底 + 琥珀柔光 + 7 根圆角声柱，含 monochrome 主题图标层
 - 暮色（默认，炭黑 + 琥珀橙）/ 晨光（纯白 + 玫红）两套主题
-- R8 代码压缩 + 资源压缩 Release 构建：完整功能 APK 约 **9.20 MB**（含四 ABI 的 FFmpeg 音频解码库与听歌识曲；不含 FFmpeg 时约 3.2 MB）
+- R8 代码压缩 + 资源压缩 Release 构建：完整功能 APK 约 **9.22 MB**（含四 ABI 的 FFmpeg 音频解码库与听歌识曲；不含 FFmpeg 时约 3.2 MB）
 - 无广告、无统计 SDK、无第三方追踪
 
 ## 界面截图
@@ -182,7 +183,7 @@ cd android
 - Debug：`android/app/build/outputs/apk/debug/app-debug.apk`
 - Release：`android/app/build/outputs/apk/release/app-release.apk`
 
-当前版本：`v0.14.0` / `versionCode 26`。Release 体积 **9,204,406 字节（约 9.20 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
+当前版本：`v0.14.1` / `versionCode 27`。Release 体积 **9,220,794 字节（约 9.22 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
 
 ## 为什么是 Cloud-native
 
@@ -236,7 +237,7 @@ RecognizerActivity（桌面长按「听歌识曲」快捷方式）
 - 听歌识曲测试：`SongRecognizerTest` 6/6（含与上游一致的指纹长度/hash 基准、头部格式、静音无峰值、重采样音高、响应解析）；仪器/模拟器流程验证了长按快捷方式菜单、权限弹窗、聆听、识别请求与「没有听清」结果
 - Android 仪器测试：`FfmpegSupportTest`（FFmpeg 加载 + DTS/DTS-HD/AC3/EAC3/TrueHD/AAC/FLAC/MP3 格式支持）、`PlaybackServiceTest`（MediaSession + ExoPlayer + 循环 HTTP WAV）通过
 - 模拟器冷启动（`am start -W`，同 AVD）：debug v0.10.4 中位数 657 ms → release v0.11.0 中位数 **259 ms**（约 2.5×，仅代表模拟器冷启动指标）
-- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.20 MB（9,204,406 字节，v0.14.0：FFmpeg 音频软解 + 听歌识曲 + ID3 封面/歌词修复）**
+- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.22 MB（9,220,794 字节，v0.14.1：FFmpeg 音频软解 + 听歌识曲 + ID3/网易云歌词 + 视频控制层自动隐藏）**
 
 ## 项目结构
 

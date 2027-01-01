@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.14.0，versionCode 26，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.20 MB（9,204,406 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
+APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.14.1，versionCode 27，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.22 MB（9,220,794 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
 
 ### 8.3 模拟器实测
 
@@ -420,4 +420,14 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.14
 - 根因：`QuarkEmbeddedAssets.tags` 没有并发上限，打开合集时多张专辑卡/可见歌曲行同时触发 `file/download` + Range 读取，易触发限流/超时，且失败被写入永久 `failedTags`；旧文件名解析只认空格 `" - "`；歌词只有 LRCLIB，中文曲库覆盖有限且宽松匹配易串歌。
 - 修复：`QuarkEmbeddedAssets` 用 `Semaphore(3)`、160KiB 初始前缀、失败退避重试 3 次并去掉永久失败；`Id3Tag.splitArtistAndTitle` 增加无空格单连字符/双连字符、括号外判断和 CJK 前置曲目号清理；`LyricsRepository` 新增网易云搜索/歌词 API 并置于 LRCLIB 之前，清洗 Live/Remix/音质噪声，规范化歌名必须相等且歌手必须匹配（标题-only 只在歌手不可靠时使用），网络/超时快速回退。
 - 验证：清空 tag 封面缓存后打开 U盘合集并横扫专辑架，`tag-*.img` 缓存数 6→9→11→14→16→18→20，全部 20 个分类封面成功加载；debug 与最终 Release 播放《一千零一个愿望》显示 ID3 标题/歌手/专辑、内嵌封面与网易云歌词（52 行，source=netease）。注意 `Brian、Higher`、`透明（带泪的鱼）` 等源库无可信匹配，不会显示错误歌词；DJ 混音、纯音乐、有声节目等本无歌词，显示暂无歌词。截图：`artifacts/android/v014-release-netease-nowplaying.png`。
-- JVM 单测 44/44；Release v0.14.0 / versionCode 26：9,204,406 字节，SHA-256 `d619cda9cc470c761af33f5269e592496fe375841fa5cbedfbae76e29d7bcde7`。
+- JVM 单测 44/44；Release v0.14.1 / versionCode 27（含自动隐藏控制层）：9,220,794 字节，SHA-256 `75e6a101d471bbf73e66558a03156582a63628bce423a710a937cf5473875717`。
+
+
+## v0.14.1 视频控制层自动隐藏
+
+- 用户反馈视频播放时时间轴/其他干扰信息不会随时间隐藏。`VideoPlayerScreen` 新增 `controlsVisible`、`controlsInteraction`、`speedMenuOpen` 状态：
+  - 播放中约 3 秒无操作后自动隐藏控制层（横屏隐藏顶部标题栏、渐变遮罩、底部进度/时间/字幕/倍速/横屏控制面板；竖屏隐藏下方标题、字幕卡、进度控制与下一个视频区；字幕保留，横屏字幕底部 padding 在 148dp/32dp 间动画过渡）。
+  - 轻点画面重新显示/隐藏；暂停、播放结束、缓冲或错误时保持显示；打开倍速菜单或按住 2× 时不会自动隐藏；任意控制操作重置计时。
+  - `holdForDoubleSpeed` 改为可组合 Modifier + `rememberUpdatedState`，`detectTapGestures(onPress)` 内手动判定 <300ms 短按切换控制层，长按仍触发 2× 快进，松开（含取消）恢复原倍速。
+- 隔离模拟器（qmtest/emulator-5556，debug）验证：竖屏 3 秒控件可见，再 4 秒后仅剩「视频」返回栏，轻点视频中心控件重现；横屏 1 秒控件可见，3.5 秒后进度/标题/按钮全部隐藏，轻点中心重现；播放结束时控件保持显示；无 FATAL/PlaybackException。截图：`v0132-portrait-controls-hidden.png`、`v0132-landscape-controls.png`、`v0132-landscape-controls-hidden.png`。
+- JVM 单测 44/44；Release v0.14.1 / versionCode 27：9,220,794 字节，SHA-256 `75e6a101d471bbf73e66558a03156582a63628bce423a710a937cf5473875717`。
