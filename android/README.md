@@ -18,6 +18,8 @@ v0.10.4 应用更名为 **QuarkMedia**：桌面名称、应用内品牌字标、
 
 v0.11.0 精简安装包：R8 minify + shrinkResources + 已签名的 Release 构建；移除内置霞鹜文楷（改用 Android 系统默认字体），APK 约 3.2 MB，冷启动中位数 259 ms（较 debug 657 ms 约 2.5 倍）。
 
+v0.11.1 修正圆角律动图标留白：由 11 根声柱改为 7 根更粗的圆角声柱，图标画布内声波总宽约 60%，左右各留约 205 px 安全边距；声柱渐变改为上下方向。
+
 原先的 Tailscale / 内嵌 tsnet / 私有 Navidrome 曲库路径已经删除：`android/tailnet` Go 模块、`libtailnet.aar`、Auth Key 设置、私有曲库界面与 Android 端 BFF 客户端均已移除。APK 不再包含 `libgojni.so`，体积从约 66 MB 降到约 22.7 MB，不再需要 Mac mini、Tailscale 或系统 VPN。根目录的 PWA/BFF 属于独立的 Web 版本，Android 端不再依赖它。
 
 ## 架构
@@ -248,3 +250,15 @@ cd android
   - 验证后已 force-stop 应用，当前无播放进程/会话，避免模拟器在电脑上继续出声。
 - Android JVM 单测 30/30 通过（`./gradlew :app:testDebugUnitTest` 仍是 debug 测试任务；Release 通过 `:app:assembleRelease` 构建）。
 - 产物：`artifacts/android/QuarkMedia-release-0.11.0.apk`，包名仍 `com.mcloudmusic.app`，应用名 `QuarkMedia`，versionName 0.11.0 / versionCode 21，3,324,685 字节，SHA-256 `a44eeec0723897f2371c950fdf32425b5dbf9ef8311f6e09720e7fe9351bcd2a`。
+
+
+## v0.11.1 圆角律动图标留白修正
+
+- 反馈：v0.10.3 的「圆角律动·琥珀暖光」仍不够好看，最两侧声波离图标边缘太近。原 11 根声柱总宽 836/1024 px（约 82%），超出 Android 自适应图标约 66% 的安全区，圆形/圆角遮罩下两侧显得贴边。
+- 修正：
+  - 声柱数量 11 → 7，宽度 46 → 50 px、间距 33 → 44 px，声波组总宽 614/1024 px（约 60%），左右各 205 px 留白；最高 372 px（36%）。
+  - 渐变方向由横向改为纵向（78°）：暖白 `#FFF9F0` → `#F8D3A0` → 琥珀 `#F2A65A`，左右更平衡；背景保持暮色炭黑暖底 + 琥珀柔光；同步重新生成五档密度 foreground/background/monochrome、legacy `ic_launcher` 与 `app_mark.png`。
+  - 备选 9 根内缩版（610 px 宽、约 60%）保留在 `artifacts/design/refined-9-dusk.png`；对比板 `artifacts/design/icon-refined-board.png`（均不入 Git）。
+- 模拟器验证（Android 16，覆盖安装 v0.11.0）：`QuarkMedia` 名称与新 7 柱图标在应用抽屉正常显示，两侧留白明显、无裁切；应用保持未运行、无播放活动。截图：`v0111-launcher.png`。
+- 构建：Release v0.11.1 / versionCode 22，`aapt2` 确认 `package: com.mcloudmusic.app`、`application-label:'QuarkMedia'`；Android JVM 单测 30/30 通过。
+- APK：`artifacts/android/QuarkMedia-release-0.11.1.apk`，3,257,729 字节（约 3.26 MB），SHA-256 `b814addcc0d10319e71e236d222c4dd2b89055c67449731791fe4f36142ca030`。

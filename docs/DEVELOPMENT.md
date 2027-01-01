@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.11.0，versionCode 21，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，使用 debug keystore 签名以便覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **3.2 MB（3,324,685 字节）**，无内置字体资源。
+APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.11.1，versionCode 22，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，使用 debug keystore 签名以便覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **3.26 MB（3,257,729 字节）**，无内置字体资源。
 
 ### 8.3 模拟器实测
 
@@ -359,6 +359,11 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.11
   - 性能：同一模拟器 `am start -W` 冷启动，debug v0.10.4 三次 687/657/650 ms（中位数 657 ms）；release v0.11.0 三次 259/206/357 ms（中位数 **259 ms**），约 **2.5 倍**；仅代表该模拟器冷启动指标，不保证所有设备/场景严格 2×。
   - 功能回归（Release 覆盖安装，原数据保留）：音乐文件夹 `A-Lin` 正常、真实夸克《千寻》播放成功（MediaSession PLAYING，position≈10.7s、buffered≈63s）、系统字体 NowPlaying 正常；reddit 视频播放正常，按住画面显示「2× 快进中 / 松开恢复 1×」、松开恢复 1×；无 FATAL / ClassNotFoundException / NoSuchMethodError / PlaybackException；单测 30/30。验证后已 force-stop 应用。截图：`v0110-release-nowplaying.png`、`v0110-release-hold-2x.png`。
   - APK：`artifacts/android/QuarkMedia-release-0.11.0.apk`，SHA-256 `a44eeec0723897f2371c950fdf32425b5dbf9ef8311f6e09720e7fe9351bcd2a`。
+
+- **v0.11.1 圆角律动图标留白修正**：
+  - 用户反馈 v0.10.3 图标仍偏丑、最外侧声波离边缘太近。测量：原 11 根声柱总宽 11*46+10*33=836 px（约 82% 画布），远超 Android 自适应图标约 66% 安全区，左右仅约 94 px。
+  - 重新生成暮色圆角律动图标：7 根声柱、宽 50 px、间距 44 px，总宽 614 px（约 60%），左右各 205 px；最高 372 px（约 36%）；声柱渐变色改为上下方向 `#FFF9F0 → #F8D3A0 → #F2A65A`（78°）以平衡左右，背景保持 `#0C0B0F → #1A1213 → #351C16` + `#F2A65A` 中心柔光。重新输出五档密度 foreground/background/monochrome、legacy `ic_launcher` 与 `app_mark.png`。备选 9 根内缩版（610 px 宽、约 60%）在 `artifacts/design/refined-9-dusk.png`，对比板 `artifacts/design/icon-refined-board.png`。
+  - 构建 Release v0.11.1 / versionCode 22：3,257,729 字节（约 3.26 MB），`aapt2` 确认 package/label；应用抽屉实测显示新 7 柱图标、QuarkMedia 名称正常、无贴边（`v0111-launcher.png`）；应用保持未运行、无播放；单测 30/30。SHA-256 `b814addcc0d10319e71e236d222c4dd2b89055c67449731791fe4f36142ca030`。
 
 
 
