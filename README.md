@@ -65,10 +65,11 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
 ### 听歌识曲
 
 - **长按桌面 QuarkMedia 图标 → 点「听歌识曲」**，直接打开识别页（Android 静态 App Shortcut）
-- 录制约 10 秒 16 kHz 单声道 PCM，在内存中生成 Shazam 音频指纹；**原始录音不落盘、不上传**，只向 Shazam 发送音频指纹
+- **渐进式边听边识别**：最多聆听约 10 秒，在约第 4 秒、第 7 秒和采集结束时分别尝试匹配；任一次命中就立即停止录音并显示结果（多数清晰音乐 4–7 秒即可出结果）
+- 16 kHz 单声道 PCM 在内存中生成 Shazam 音频指纹；**原始录音不落盘、不上传**，只向 Shazam 发送音频指纹
 - 识别结果展示专辑封面、歌名、艺人、专辑；支持「再听一首」，权限被拒时可前往系统设置授权
 - 基于开源的 [song-recognizer](https://github.com/knighthat/song-recognizer) 指纹与查询实现移植，无 API Key；调用 Shazam 未公开接口，可能随时变更
-- 支持语言/地区自动跟随系统，3 秒内重复请求自动节流
+- 支持语言/地区自动跟随系统，每次识别请求至少间隔 3 秒自动节流
 
 ### 界面与体积
 
@@ -127,7 +128,7 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
 
 <p align="center">
   <img src="docs/screenshots/09-recognize.jpg" width="280" alt="听歌识曲" /><br />
-  <sub><b>听歌识曲</b> · 长按桌面图标唤起，聆听约 10 秒后匹配正在播放的音乐</sub>
+  <sub><b>听歌识曲</b> · 长按桌面图标唤起，边听边识别，通常 4–7 秒出结果（最多约 10 秒）</sub>
 </p>
 
 ## 快速开始
@@ -157,7 +158,7 @@ APK 使用 debug keystore 签名（便于个人侧载与覆盖升级）。如需
 
 - **音乐**：点歌曲开始播放，底部迷你播放器可进入「正在播放」；返回键会回到原来所在的文件夹/专辑
 - **视频**：点视频进入播放页；竖屏看详情/字幕/进度，点「横屏」全屏；按住画面 2× 快进，松开恢复
-- **听歌识曲**：长按桌面 QuarkMedia 图标，点「听歌识曲」；把手机靠近正在播放的音乐约 10 秒，等待识别结果
+- **听歌识曲**：长按桌面 QuarkMedia 图标，点「听歌识曲」；把手机靠近正在播放的音乐，应用会在聆听过程中提前尝试识别，通常几秒出结果，未命中最多继续听到约 10 秒
 
 ## 从源码构建
 
@@ -216,7 +217,7 @@ Jetpack Compose (Material 3 + Liquid Glass Backdrop)
        └─ 前台 PlaybackService + MediaSession（音乐后台播放）
 
 RecognizerActivity（桌面长按「听歌识曲」快捷方式）
-  ├─ AudioRecord 16 kHz 单声道 PCM（内存录制 10 秒，不落盘）
+  ├─ AudioRecord 16 kHz 单声道 PCM（边听边识别：4s/7s 提前尝试 + 10s 最终尝试，命中即停，不落盘）
   ├─ SongSignature：FFT 峰值提取 + Shazam 指纹编码（移植自 song-recognizer）
   └─ ShazamRecognizer：OkHttp 查询 amp.shazam.com + org.json 解析歌曲信息
 ```

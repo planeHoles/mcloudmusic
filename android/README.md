@@ -22,7 +22,7 @@ v0.11.1 修正圆角律动图标留白：由 11 根声柱改为 7 根更粗的�
 
 v0.12.0 修复部分 MKV 只有画面没声音：接入 `org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1`，通过 `QuarkRenderersFactory` 在平台 MediaCodec 音频渲染器之后追加 FFmpeg 音频软解（DTS/DTS-HD、AC3/EAC3、TrueHD/MLP、AAC、ALAC、FLAC、MP3）。APK 约 9.17 MB，仍低于 10 MB。
 
-v0.13.0 新增「听歌识曲」：长按桌面图标出现「听歌识曲」快捷方式，点开后在独立的暮色主题页面录制约 10 秒音频并调用 Shazam 指纹查询；只发送音频指纹，原始录音不落盘。
+v0.13.0 新增「听歌识曲」：长按桌面图标出现「听歌识曲」快捷方式，点开后在独立的暮色主题页面边听边识别并调用 Shazam 指纹查询；只发送音频指纹，原始录音不落盘。
 
 原先的 Tailscale / 内嵌 tsnet / 私有 Navidrome 曲库路径已经删除：`android/tailnet` Go 模块、`libtailnet.aar`、Auth Key 设置、私有曲库界面与 Android 端 BFF 客户端均已移除。APK 不再包含 `libgojni.so`，体积从约 66 MB 降到约 22.7 MB，不再需要 Mac mini、Tailscale 或系统 VPN。根目录的 PWA/BFF 属于独立的 Web 版本，Android 端不再依赖它。
 
@@ -292,17 +292,18 @@ cd android
 - `RecognizerActivity`：独立、`exported=true` 的 Compose Activity，沿用 `SettingsStore.themeMode` 与 `MCloudTheme`（暮色/晨光），关闭后直接回到桌面；Manifest 新增 `RECORD_AUDIO` 权限。
 - `SongRecognizerScreen`：
   - 进入即申请麦克风权限；拒绝时展示说明、可重新授权或跳转系统设置；从设置返回后自动检测权限并重新开始。
-  - `AudioRecord`（MIC，16 kHz，单声道，PCM 16-bit，10 秒）在 `Dispatchers.IO` 录音；每块计算 RMS 驱动 Compose 波形和进度；取消/退出时 `ensureActive()` + `finally` 停止并释放录音。音频只存在内存，不写文件。
-  - 录制完成后切到「正在识别…」；识别结果、无匹配、错误各有独立界面；结果卡展示封面、歌名、艺人、专辑，支持「再听一首」「完成」。
+  - `AudioRecord`（MIC，16 kHz，单声道，PCM 16-bit，**最多 10 秒**）在 `Dispatchers.IO` 录音；每块计算 RMS 驱动 Compose 波形和进度；取消/退出时 `ensureActive()` + `finally` 停止并释放录音。音频只存在内存，不写文件。
+  - **渐进式边听边识别**：`recordAndRecognize` 在录音循环中设置 4 s、7 s 两个提前检查点，并在 10 s 录音结束时做最终尝试；`attemptRecognition` 期间 UI 标题切到「正在识别…」并提示「已捕捉到声音，正在比对音频指纹，没命中会继续听」，未命中则回到「正在聆听…」继续录音，任一次命中立即跳出循环停止录音。
+  - 识别结果、无匹配、错误各有独立界面；结果卡展示封面、歌名、艺人、专辑，支持「再听一首」「完成」。
 - 指纹与查询：
   - `SongSignature.kt`：完整移植 `song-recognizer`（KnightHat，GPL-3.0-or-later）的 Shazam 签名算法（FFT 2048 / hop 128、4 个频段峰值提取、4 通道打包、CRC32、Base64），仅将 Base64 改为 `java.util.Base64`。算法原始来源为 Metrolist ShazamSignatureGenerator 与 SongRec。
   - `ShazamRecognizer.kt`：使用现有 OkHttp + org.json 实现 `POST https://amp.shazam.com/discovery/v5/{lang}/{country}/android/-/tag/{uuid}/{uuid}`，请求体 `signature.uri/samplems/timestamp`、`timestamp`、`timezone`；使用系统语言/国家/时区；同一进程请求最小间隔 3 秒；404 或 200 但无 `track` 均视为无匹配，不误报网络错误；解析 `track.title/subtitle`、`sections` 中 `SONG` 的 `Album`、`images.coverarthq/coverart` 与 `share.href`。
-  - 测试：新增 `SongRecognizerTest` 6/6 通过——噪声指纹长度 13241 / String.hashCode -771824122 与上游基准一致、`data:audio/vnd.shazam.sig;base64,gCX+y` 头部、纯静音 0 峰值、44.1k→16k 重采样误差 ≤2、Shazam track JSON 解析、no-match/坏 JSON 返回 null。JVM 单测合计 **36/36**。
-- 模拟器验证（隔离的 Android 16 AVD，避免其他并行构建覆盖安装）：`adb shell pm grant … RECORD_AUDIO` 后启动 `RecognizerActivity`，界面显示「正在聆听…」「正在采集音频 40–51%」；10 秒后向 Shazam 发起请求，静音麦克风环境下返回「没有听清 / 请靠近音源、调大音量，保持环境安静后再试一次」，进程存活、无 FATAL/PlaybackException；修复了初版把 200 无 `track` 响应误报为「识别结果解析失败」的问题。真实歌曲成功匹配需要真机在播放音乐时验证。
+  - 测试：新增 `SongRecognizerTest` 6/6 通过——噪声指纹长度 13241 / String.hashCode -771824122 与上游基准一致、`data:audio/vnd.shazam.sig;base64,gCX+y` 头部、纯静音 0 峰值、44.1k→16k 重采样误差 ≤2、Shazam track JSON 解析、no-match/坏 JSON 返回 null。JVM 单测合计 **42/42**（含 `MusicTagTest` 6 项）。
+- 模拟器验证（隔离的 Android 16 AVD）：`adb shell pm grant … RECORD_AUDIO` 后启动 `RecognizerActivity`，界面显示「正在聆听…」「请把手机靠近正在播放的音乐；会边听边识别」，采集进度约 23% → 58% → 96%；静音麦克风无峰值时提前请求快速返回，10 秒最终结果为「没有听清 / 请靠近音源、调大音量，保持环境安静后再试一次」，进程存活、无 FATAL/PlaybackException。曾修复把 200 无 `track` 响应误报为「识别结果解析失败」的问题。真实音乐在 4–7 秒提前命中的耗时需要真机播放音乐验证；静音环境无法产生指纹峰值。
 - 许可：新增 `licenses/SONG-RECOGNIZER-GPL-3.0.txt`，更新 `THIRD_PARTY_NOTICES.md`。`SongSignature.kt` 与 `ShazamRecognizer.kt` 文件头保留 GPL-3.0-or-later 声明及上游归属。Shazam 无公开 API，该功能调用其未公开 Android 端点，可能受官方调整、限流或网络环境影响；与 Shazam 官方无关。
 - 体积与性能：新增代码约 700 行 Kotlin，复用现有 OkHttp/Coil/Compose，无新增依赖；Release v0.13.1 / versionCode 25 为 **9,204,410 字节（约 9.20 MB）**，仍低于 10 MB；冷启动仍为 R8 Release。
 - 截图：`docs/screenshots/09-recognize.jpg`（暮色主题「正在聆听」界面）。
-- APK：`artifacts/android/QuarkMedia-release-0.13.1.apk`，SHA-256 `1cf373c8cce5c30789ea6c2e8ee88638de9e57fa4de3ded4d680ed105b287a1b`。
+- APK：`artifacts/android/QuarkMedia-release-0.13.1.apk`，SHA-256 `21d24be7e79f5c2b5a2a7e0e6d25d9660c37b2dbdf821202f63c43681172da46`。
 
 
 ## v0.13.1 补充：U盘合集 MP3 内嵌封面与歌词（ID3v2）
@@ -322,6 +323,6 @@ cd android
 - 模拟器端到端验证（Android 16，真实夸克网盘，debug 与 R8 release 均验证）：
   - 扫描「U盘车载专用 3068 首 24G」得到 `3066 首歌曲 · 20 张专辑`；专辑卡与歌曲行显示内嵌的「全网音乐排行榜」JPEG 封面；`files/quark-covers/tag-*.img` 出现多个 99,809 字节缓存文件。
   - 播放《嘴巴嘟嘟》：正在播放页显示 ID3 标题/歌手/专辑、内嵌封面作为头像与模糊背景；LRCLIB 返回同步歌词（如「春风吹 吹开花枝上只蝶」等 33 行）。截图：`v013-udisk-folder-detail.png`、`v013-release-udisk-nowplaying.png`。
-  - 说明：首版 release 测试出现一次标签读取异常/歌词请求超时（覆盖缓存封面仍在），最终构建已通过 debug/release 双端复验；最终 Release v0.13.1 / versionCode 25 为 **9,204,410 字节（约 9.20 MB）**，SHA-256 `1cf373c8cce5c30789ea6c2e8ee88638de9e57fa4de3ded4d680ed105b287a1b`。
+  - 说明：首版 release 测试出现一次标签读取异常/歌词请求超时（覆盖缓存封面仍在），最终构建已通过 debug/release 双端复验；最终 Release v0.13.1 / versionCode 25 为 **9,204,410 字节（约 9.20 MB）**，SHA-256 `21d24be7e79f5c2b5a2a7e0e6d25d9660c37b2dbdf821202f63c43681172da46`。
 
 - v0.13.1：在并行合入的听歌识曲「边录边识别」改进（b481ffb）之上，重新加入 U盘合集 ID3 封面/歌词修复并构建最终 Release（versionCode 25）。
