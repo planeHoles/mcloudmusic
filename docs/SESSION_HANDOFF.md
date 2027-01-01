@@ -6,8 +6,8 @@
 
 - 工作目录：`mcloudmusic/`
 - 私有仓库：`planeHoles/mcloudmusic`（private，`main`）
-- 当前版本：`v0.9.0`（Android **仅夸克网盘直连**；v0.8.0 的完整 QR/夸克 App、短信 WebView、Cookie 登录；Tailscale/tsnet/Navidrome 路径已从 Android 删除；新增视频页签/独立视频播放器（字幕、倍速、横竖屏）、霞鹜文楷歌词字体与白色主题 Now Playing 一致性；Liquid Glass + Apple Music 风格界面；具体提交见 `git log`）
-- APK 产物（不入 Git）：`artifacts/android/mcloudmusic-debug-0.9.0.apk`（约 32.3 MB，无 libgojni.so）
+- 当前版本：`v0.9.1`（Android **仅夸克网盘直连**；v0.8.0 的完整 QR/夸克 App、短信 WebView、Cookie 登录；Tailscale/tsnet/Navidrome 路径已从 Android 删除；v0.9.0 新增视频页签/独立视频播放器（字幕、倍速、横竖屏）、霞鹜文楷歌词字体与白色主题 Now Playing 一致性；v0.9.1 修复夸克直链开放式 Range 限速导致的视频卡顿；Liquid Glass + Apple Music 风格界面；具体提交见 `git log`）
+- APK 产物（不入 Git）：`artifacts/android/mcloudmusic-debug-0.9.1.apk`（约 31.9 MB，无 libgojni.so）
 
 ## 2. 已完成
 
@@ -35,6 +35,7 @@
   - v0.7.0 Apple Music 式重设计：纯白 + 黑/灰 + 玫红 `#FA2B56`；全 UI 无衬线；夸克曲库大标题「资料库」+ 圆形操作按钮 + iOS 式浅灰搜索框 + 内容优先大封面与玫红圆形播放按钮 + 专辑架/干净歌曲行；专辑页居中大封面/粗体标题/玫红艺人名；正在播放所有主题固定深色沉浸封面背景 + 白色无衬线大号歌词 + 白玻璃圆钮/进度条；迷你播放器模糊 18dp + 高不透明度。模拟器真实播放/歌词/玻璃渲染通过。
   - v0.8.0 夸克-only 与完整登录：移植 Tingyu QR 登录（真实 token 二维码、2s 轮询、service ticket 换票、手动跟随重定向并合并 Set-Cookie、确认 `__pus`）、夸克 App 一键确认跳转与相册保存二维码；短信登录换成 Tingyu 的桌面 UA WebView（响应式视口 JS、intent fallback 改写、清除 Cookie、多域 Cookie 自动探测/校验）；保留 Cookie 粘贴校验。登录页改为 Apple 风格分段控件（夸克 App 登录 / 短信登录 / Cookie）。删除 Android 端 `tailnet` Go 模块/AAR、Auth Key、MCloudApi、私有曲库与来源切换；APK 降至约 22.7 MB。模拟器验证真实二维码生成并解码为 `su.quark.cn/4_eMHBJ`（client_id 532、32 位 token）、二维码保存到相册成功、短信页渲染正常、Cookie 表单正常、有效 Cookie 注入后进入文件夹选择器→扫描 `/music` 1835 首→资料库。真实扫码确认/真实短信验证码/一键跳转需真机用户操作，未在模拟器完成。
   - v0.9.0 视频播放器 / 字幕 / 歌词字体 / 白色一致性：`NowPlayingScreen` 不再强制深色，晨光主题改为白色柔光模糊封面 + 深色歌词 + 白瓷玻璃控制栏，暮色/海雾保持深色沉浸式；歌词改用内置 LXGW WenKai Lite（SIL OFL 1.1，`licenses/LXGW-WENKAI-LITE-OFL.txt`）。新增底部玻璃双页签「音乐 / 视频」、独立视频目录与索引（`QuarkVideo.kt`、`VideoScreens.kt`、`VideoSubtitles.kt`）、独立 ExoPlayer 视频播放页：同目录字幕自动匹配与本地字幕选择、0.5×–2× 倍速、横竖屏切换、进度拖动、下一个视频。模拟器用真实夸克 `/reddit` 7.2 MB MP4 验证播放与进度推进；选择本地 `demo.srt` 后竖屏/横屏（2400×1080）均以霞鹜文楷叠加显示同步字幕，1.5× 倍速正常；白色主题正在播放截图验证通过；Android JVM 单测 21/21。网盘当前无现成字幕文件，同目录字幕自动匹配未用真实网盘字幕文件实测；视频无后台 MediaSession/小窗，无视频首帧缩略图（仅目录内封面图，无封面用黑渐变占位）。
+  - v0.9.1 视频卡顿修复：实测夸克 `file/download` 直链对开放式 `Range: bytes=N-` 限速约 0.10 MB/s，而带终点的定长 Range 可达 5–10 MB/s；ExoPlayer 默认发开放式 Range，导致《渤海小吏》1080p 视频（1.4–3.1 Mbps）反复缓冲。新增 `QuarkRange.kt` 与 `QuarkDataSource` 分窗逻辑，每次请求 20 MiB 定长窗口并顺序拼接、支持 seek/续传/401·403·412 刷新重试/416 收尾；视频 ExoPlayer 缓冲调为 30–120 秒、128 MB 目标。模拟器验证 1080p 2.27 Mbps 视频 0:00→0:57 连续、拖到 55:27 后平稳推进到 55:54；3.09 Mbps 视频 0:00→0:42 连续无停顿；单测 26/26。截图：`v091-bohai-1080p-playing.png`、`v091-bohai-seek.png`、`v091-bohai-3mbps.png`。
 
 ## 3. 当前未解决问题
 
@@ -77,7 +78,7 @@ cd mcloudmusic/android
 
 # 真实 BFF/真实 FLAC 的 debug harness
 adb reverse tcp:4580 tcp:4580
-adb install -r ../artifacts/android/mcloudmusic-debug-0.9.0.apk
+adb install -r ../artifacts/android/mcloudmusic-debug-0.9.1.apk
 adb shell am start -n com.mcloudmusic.app/.MainActivity --es dev_theme light
 ```
 

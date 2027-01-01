@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.9.0，versionCode 14，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 32.3 MB（32,345,044 字节）。
+APK 审计：`com.mcloudmusic.app`，versionName 0.9.1，versionCode 15，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 31.9 MB（31,863,024 字节）。
 
 ### 8.3 模拟器实测
 
@@ -318,6 +318,12 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.9.0，versionCode 14，minSdk
   - 模拟器实测：真实夸克 `/reddit` 目录 7.2 MB MP4 播放成功、进度推进、无播放/HTTP/解码错误；系统文件选择器选择 `demo.srt` 后竖屏与横屏（2400×1080）均正确叠加字幕，切到 1.5× 后控件显示 1.5× 并继续播放；白色主题正在播放页显示浅色玻璃 + 霞鹜文楷歌词；无崩溃。当前网盘目录没有现成字幕文件，同目录字幕自动匹配已实现但未用真实网盘字幕文件实测。
   - 截图（本机 `artifacts/android/`，不入 Git）：`v090-music-library-tabs.png`、`v090-video-library.png`、`v090-video-player-portrait.png`、`v090-video-subtitle.png`、`v090-video-landscape.png`、`v090-light-now-playing.png`。
   - Android JVM 单测 21/21 通过（新增 `VideoModelsTest` 3 项、`VideoSubtitleTest` 4 项）。APK `mcloudmusic-debug-0.9.0.apk`：32,345,044 字节，SHA-256 `72fe99f54e4e0eabf41394ddd3fe8926fdc9469349094c9dc8997eb98f637362`。
+- **v0.9.1 视频卡顿修复（定长 Range 分片 + 大缓冲）**：
+  - 用户反馈观看网盘视频容易卡、夸克 App 直接看正常。以《渤海小吏《B站充电专属视频合集》》16 个真实文件定位：大小 0.64–2.17 GB、时长 64–138 分钟、720p/1080p、1.10–3.09 Mbps；`file/download` 直链对开放式 `Range: bytes=N-` 限速约 0.10 MB/s（≈0.8 Mbps），对定长 `Range: bytes=N-M`（20–55 MB）实测 5–10 MB/s。ExoPlayer 对渐进式 MP4 默认发开放式请求，故 1080p 反复缓冲；官方 App 使用自研播放通道，不复用该直链取流方式。
+  - 新增 `QuarkRange.kt`（`QuarkRangePlanner`，20 MiB 分窗）；`QuarkPlayback.kt` 的 `QuarkDataSource` 将原始 DataSpec 透明拆成有限 Range 窗口，逐窗顺序读取并拼接，支持任意位置 seek、窗口提前结束后的断点续传、401/403/412 刷新链接一次与 416 正常收尾；音乐流同样受益。
+  - `VideoScreens.kt` 为视频 ExoPlayer 配置 `DefaultLoadControl`：最小 30 秒 / 最大 120 秒缓冲、起播 3 秒、重缓冲后 8 秒、目标缓冲 128 MB 且优先按时间而非字节数控制。
+  - 模拟器实测（真实夸克网盘）：20250807《香火的秘密》1080p 1.4 GB / 2.27 Mbps 从 0:00 连续播放到 0:57 无停顿（约每 2 秒采样一次），拖到 55:27 后继续平稳推进到 55:54；20251221《改革三部曲终章》1080p 3.09 Mbps 从 0:00 连续播放到 0:42 无停顿；无 FATAL / PlaybackException / HTTP 4xx/5xx。截图：`v091-bohai-1080p-playing.png`、`v091-bohai-seek.png`、`v091-bohai-3mbps.png`。
+  - Android JVM 单测 26/26 通过（新增 `QuarkRangeTest` 5 项）。APK `mcloudmusic-debug-0.9.1.apk`：31,863,024 字节，SHA-256 `59761040661986a572f49899a6d5ede51dccd15fcebba82a76d62878ee03fd0b`。
 
 **验证**
 

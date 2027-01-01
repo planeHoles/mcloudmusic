@@ -4,6 +4,8 @@
 
 v0.9.0 新增底部「音乐 / 视频」双页签：视频独立选择夸克文件夹、扫描并播放，支持同目录／本地字幕、0.5×–2× 倍速、横竖屏切换。歌词改用内置 LXGW WenKai Lite；正在播放不再强制黑色，白色主题下同样使用浅色玻璃界面。
 
+v0.9.1 修复视频卡顿：夸克 CDN 会限速不带终点的开放式 Range 请求（约 0.1 MB/s）。`QuarkPlayback` 现通过 `QuarkRangePlanner` 把每次读取切成 20 MiB 的定长 Range 分片并顺序拼接，视频页的 ExoPlayer 同步放大缓冲（30–120 秒、目标 128 MB）。
+
 原先的 Tailscale / 内嵌 tsnet / 私有 Navidrome 曲库路径已经删除：`android/tailnet` Go 模块、`libtailnet.aar`、Auth Key 设置、私有曲库界面与 Android 端 BFF 客户端均已移除。APK 不再包含 `libgojni.so`，体积从约 66 MB 降到约 22.7 MB，不再需要 Mac mini、Tailscale 或系统 VPN。根目录的 PWA/BFF 属于独立的 Web 版本，Android 端不再依赖它。
 
 ## 架构
@@ -130,6 +132,15 @@ cd android
 - 截图：`v090-music-library-tabs.png`、`v090-video-library.png`、`v090-video-player-portrait.png`、`v090-video-subtitle.png`、`v090-video-landscape.png`、`v090-light-now-playing.png`。
 - Android JVM 单测 21/21 通过（新增 `VideoModelsTest` 3 项、`VideoSubtitleTest` 4 项）。
 - APK：`com.mcloudmusic.app` versionName 0.9.0 / versionCode 14，约 32.3 MB，无 `libgojni.so`、无任何 VPN 权限。
+
+## v0.9.1 视频卡顿修复与验证
+
+- 根因：`file/download` 直链对开放式 `Range: bytes=N-` 限速约 0.10 MB/s（≈0.8 Mbps），而带明确终点的 `Range: bytes=N-M` 实测可达 5–10 MB/s。ExoPlayer 播放渐进式 MP4 时默认发出开放式请求，因此低码率 720p 勉强能播，1080p 的渤海小吏视频（实测 16 个文件：720p 0.76–2.10 Mbps，1080p 1.10–3.09 Mbps）反复缓冲。夸克官方 App 使用自研播放通道/播放器，不复用这条第三方直链取流方式。
+- 修复：`QuarkDataSource` 对原始 DataSpec 透明分窗——每次只请求 `min(20 MiB, 剩余长度)` 的有限 Range，读完一个窗口后从下一字节重新打开；支持任意位置 seek、窗口提前断开后续传、401/403/412 刷新链接一次与 416 正常收尾。`VideoScreens` 的 ExoPlayer 使用 `DefaultLoadControl(30s…120s, 3s, 8s, 128MB, prioritizeTime)`。
+- 验证（Android 16 模拟器，真实夸克网盘）：20250807《香火的秘密》1080p 1.4 GB / 2.27 Mbps，修复前同类 1080p 视频进度反复停顿；修复后 0:00 → 0:57 连续播放，每 2 秒采样一次（uiautomator 开销下每轮约前进 4 秒）、控制按钮持续为「暂停」，无缓冲区等待；点击进度条拖到 55:27 后从 55:27 平稳推进到 55:54。20251221《改革三部曲终章》1080p 3.09 Mbps 从 0:00 连续播放到 0:42，无错误。日志无 FATAL / PlaybackException / HTTP 4xx/5xx。
+- 截图：`v091-bohai-1080p-playing.png`、`v091-bohai-seek.png`、`v091-bohai-3mbps.png`。
+- Android JVM 单测 26/26 通过（新增 `QuarkRangeTest` 5 项）。
+- APK：`com.mcloudmusic.app` versionName 0.9.1 / versionCode 15，31,863,024 字节，SHA-256 `59761040661986a572f49899a6d5ede51dccd15fcebba82a76d62878ee03fd0b`。
 
 ### 未在模拟器完成的部分（需要真实用户操作）
 
