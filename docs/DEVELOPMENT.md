@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.13.0，versionCode 24，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.19 MB（9,188,026 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
+APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.13.0，versionCode 24，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.20 MB（9,204,410 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
 
 ### 8.3 模拟器实测
 
@@ -377,7 +377,7 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.13
   - 初版把 HTTP 200 的无 `track` 响应当异常抛出导致 UI 显示「识别结果解析失败」；已改为返回 null 并重新构建 Release。隔离 Android 16 AVD（qmtest/emulator-5556）验证：聆听界面正常、录音进度推进、10 秒后向 Shazam 发起请求、静音麦克风得到「没有听清」并保持进程存活，无崩溃；长按菜单/权限弹窗/麦克风授权在模拟器验证。真实歌曲识别成功需真机播放音乐测试（模拟器无有效外部声音）。
   - 许可：新增 `licenses/SONG-RECOGNIZER-GPL-3.0.txt` 与 THIRD_PARTY_NOTICES 条目；原 MIT 自有代码加上 GPL 组件后，公开分发 APK 需按 GPL 合规。README 已加入功能描述、暮色主题截图 `09-recognize.jpg`、限制说明与英文简介。
   - 注意：本任务期间工作区同时存在另一组未提交的 ID3/内嵌封面改动（`Id3Tag.kt`、`QuarkEmbeddedAssets.kt`、`MusicTagTest.kt` 及若干修改）；为不干扰，本次功能提交与 Release 构建在独立 git worktree（基于 83dc537 + 本修复）进行，不包含也未修改那些文件。
-  - 最终 Release v0.13.0 / versionCode 24：9,188,026 字节，SHA-256 `bf2c2ab78143e45f4c1921e00296af0606731ff29789c2c0c8220513724b2663`。
+  - 最终 Release v0.13.0 / versionCode 24：9,204,410 字节，SHA-256 `bab73f52879133e1a7cecbe7aad773075408a7a274ce9846b5de5084d3c21195`。
 
 
 
@@ -402,3 +402,12 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.13
 - 真实音频播放、Media3 前台服务通知、锁屏控制、不同 ROM 的省电/后台保活。
 - 夸克直连真机验收：WebView 登录/粘贴 Cookie、真实账号扫码、长时播放续链、不同网络环境下的 Cookie 轮换与风控表现。
 - iOS：需要完整 Xcode 与签名/Network Extension 权限；`libtailscale` 有 iOS 构建支持，但 App Store 审核、VPN 权限与后台播放需单独评估。
+
+
+## v0.13.0 补充：U盘合集 MP3 内嵌封面与歌词
+
+- 用户反馈夸克「来自：分享/U盘车载专用 3068 首 24G」下音乐没有封面与字幕（歌词）。该目录 20 个子目录、3066 首 MP3、20 个专辑组，只有 `005.曾惜 - 讲真的.mp3` 这类文件名，没有 `cover.jpg` 与 `.lrc`。读取真实 MP3 前 1 MiB 的 ID3v2.3：含 `TIT2`/`TPE1`/`TALB` 与约 99.8 KB 的 `APIC` JPEG 封面；旧扫描器不懂 ID3，且把整个文件名当标题、分类目录当歌手/专辑，导致封面没有、LRCLIB 查询失败。
+- 新文件：`Id3Tag.kt`（纯 Kotlin ID3v2.3/2.4 解析：TIT2/TPE1/TPE2/TALB/USLT/APIC；encoding 0 非 ASCII 回退 GB18030、UTF-16/UTF-8；`splitArtistAndTitle` 拆分 `NNN.歌手 - 歌名`）、`QuarkEmbeddedAssets.kt`（标签内存缓存、`albumCoverFile` 按 albumKey 共享缓存 `quark-covers/tag-<hash>.img`、`trackCoverModel/albumCoverModel/embeddedCoverModel`）、`MusicTagTest.kt`（6 项）。
+- 修改：`QuarkClient.fetchPrefix`（有界 Range 取前缀，512 KiB 起按 ID3 头大小补取至 4 MiB，Cookie 轮转/401/403/412 重试）；`QuarkModels.buildQuarkTracks` 优先使用文件名解析出的歌手/标题；`Branding.kt` 的 `Artwork` 支持 `quark-tag-cover:` 虚拟封面；`PlayerConnection`/`QuarkScreens`/`NowPlayingScreen` 用内嵌 APIC 封面与 ID3 标题/歌手/专辑；`LyricsRepository` 增加 ID3 USLT 与多候选 LRCLIB 查询（标签→扫描元数据→交换→旧标题拆分→仅标题，LRCLIB 单次 8s 超时，网络异常立即停止候选）；`QuarkLibraryController.logout` 清理嵌入缓存。
+- 验证：JVM 42/42；debug 和最终 R8 Release 都在模拟器（emulator-5554）真实夸克网盘验证：U盘文件夹 3066 首/20 专辑，专辑卡与歌曲行显示内嵌封面；播放《嘴巴嘟嘟》显示标题/歌手/专辑「嘴巴嘟嘟 / 刘子璇 · 律动车载音乐」、内嵌封面模糊背景、LRCLIB 同步歌词 33 行；无 FATAL/PlaybackException。曾观察到一次 release 标签/歌词加载异常（封面缓存已存在、LRCLIB 慢/超时）；通过增加 8s 单次超时、网络错误停止候选、清除临时诊断日志并重装最终 Release 后复验通过。验证结束 force-stop，无播放。
+- 最终 Release v0.13.0 / versionCode 24（含并行合入的听歌识曲功能）：9,204,410 字节（约 9.20 MB），SHA-256 `bab73f52879133e1a7cecbe7aad773075408a7a274ce9846b5de5084d3c21195`；截图：`artifacts/android/v013-udisk-folder-detail.png`、`v013-release-udisk-nowplaying.png`。

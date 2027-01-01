@@ -630,6 +630,63 @@ class QuarkClient(
     private data class PosterBytes(val bytes: ByteArray) : PosterOutcome
     private data object PosterRetry : PosterOutcome
 
+    /**
+     * Fetches only the first [maxBytes] of an asset using a bounded Range
+     * request (fast Quark CDN path). Used to read remote MP3 ID3 tags without
+     * downloading the whole song.
+     */
+    suspend fun fetchPrefix(cookie: String, fid: String, maxBytes: Int): ByteArray =
+        withContext(Dispatchers.IO) {
+            val size = maxBytes.coerceIn(16, 16 * 1024 * 1024)
+            var attempt = 0
+            while (attempt <= 1) {
+                val link = resolveLink(cookie, fid, attempt == 1)
+                val request = Request.Builder()
+                    .url(link.url)
+                    .header("Cookie", link.cookie)
+                    .header("User-Agent", QuarkClient.USER_AGENT)
+                    .header("Referer", QuarkClient.REFERER)
+                    .header("Origin", QuarkClient.ORIGIN)
+                    .header("Accept", "*/*")
+                    .header("Range", "bytes=0-${size - 1}")
+                    .get()
+                    .build()
+                try {
+                    val outcome: AssetOutcome = http.newCall(request).execute().use { response ->
+                        val merged = mergeQuarkSetCookie(link.cookie, response.headers.values("Set-Cookie"))
+                        if (merged != link.cookie) notifyCookieRotated(merged)
+                        val code = response.code
+                        if (code in setOf(401, 403, 412)) {
+                            if (attempt == 0) {
+                                invalidate(fid)
+                                AssetRetry
+                            } else {
+                                throw QuarkAuthException("夸克媒体直链刷新失败（HTTP $code）")
+                            }
+                        } else {
+                            if (!response.isSuccessful) throw QuarkException("夸克媒体读取失败（HTTP $code）")
+                            val bytes = response.body?.bytes() ?: throw QuarkException("夸克媒体响应为空")
+                            if (bytes.isEmpty() || bytes.size > size + 1) throw QuarkException("夸克媒体响应大小异常")
+                            AssetBytes(bytes)
+                        }
+                    }
+                    when (outcome) {
+                        is AssetBytes -> return@withContext outcome.bytes
+                        AssetRetry -> {
+                            attempt++
+                            continue
+                        }
+                    }
+                } catch (error: QuarkException) {
+                    throw error
+                } catch (error: IOException) {
+                    if (attempt == 1) throw QuarkException("夸克媒体网络错误：${error.message ?: "请求失败"}", error)
+                }
+                attempt++
+            }
+            throw QuarkException("夸克媒体读取失败")
+        }
+
     private data class ApiResponse(val body: String, val cookie: String)
 
     private fun getApiText(cookie: String, url: String): ApiResponse = executeApi(cookie) { current ->

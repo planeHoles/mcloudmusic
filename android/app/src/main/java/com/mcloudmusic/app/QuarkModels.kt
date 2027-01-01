@@ -315,10 +315,14 @@ internal fun buildQuarkTracks(
             it.name.substringBeforeLast('.', it.name).equals(baseName, ignoreCase = true)
         } ?: lyricFiles.firstOrNull()
         val extension = fileExtension(audio.name)
+        // Compilation folders often contain "NNN.歌手 - 歌名.mp3" with no
+        // per-artist subfolders. Prefer the filename's artist/title split so
+        // lyrics lookup and the UI do not treat the whole filename as a title.
+        val parsedName = splitArtistAndTitle(audio.name)
         Song(
             id = audio.fid,
-            title = titleFromFileName(audio.name),
-            artist = artist,
+            title = parsedName?.second ?: titleFromFileName(audio.name),
+            artist = parsedName?.first?.takeIf { it.isNotBlank() } ?: artist,
             album = album,
             coverArt = null,
             duration = 0,

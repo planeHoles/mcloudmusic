@@ -28,6 +28,7 @@ data class PlayerSnapshot(
     val album: String? = null,
     val coverFid: String? = null,
     val lyricsFid: String? = null,
+    val path: String? = null,
 )
 
 /**
@@ -164,6 +165,7 @@ class PlayerConnection(private val context: Context) {
         val song = knownSongs[player.currentMediaItem?.mediaId]
         val artwork = metadata?.artworkUri?.toString()?.takeIf { it.isNotBlank() }
             ?: song?.coverFid?.takeIf { it.isNotBlank() }?.let { "quark-cover://$it" }
+            ?: song?.let { QuarkEmbeddedAssets.embeddedCoverModel(it) }
         return PlayerSnapshot(
             connected = true,
             isPlaying = player.isPlaying,
@@ -180,6 +182,7 @@ class PlayerConnection(private val context: Context) {
             album = metadata?.albumTitle?.toString() ?: song?.album,
             coverFid = song?.coverFid,
             lyricsFid = song?.lyricsFid,
+            path = song?.path,
         )
     }
 }

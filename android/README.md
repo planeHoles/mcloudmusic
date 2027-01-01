@@ -300,6 +300,26 @@ cd android
   - 测试：新增 `SongRecognizerTest` 6/6 通过——噪声指纹长度 13241 / String.hashCode -771824122 与上游基准一致、`data:audio/vnd.shazam.sig;base64,gCX+y` 头部、纯静音 0 峰值、44.1k→16k 重采样误差 ≤2、Shazam track JSON 解析、no-match/坏 JSON 返回 null。JVM 单测合计 **36/36**。
 - 模拟器验证（隔离的 Android 16 AVD，避免其他并行构建覆盖安装）：`adb shell pm grant … RECORD_AUDIO` 后启动 `RecognizerActivity`，界面显示「正在聆听…」「正在采集音频 40–51%」；10 秒后向 Shazam 发起请求，静音麦克风环境下返回「没有听清 / 请靠近音源、调大音量，保持环境安静后再试一次」，进程存活、无 FATAL/PlaybackException；修复了初版把 200 无 `track` 响应误报为「识别结果解析失败」的问题。真实歌曲成功匹配需要真机在播放音乐时验证。
 - 许可：新增 `licenses/SONG-RECOGNIZER-GPL-3.0.txt`，更新 `THIRD_PARTY_NOTICES.md`。`SongSignature.kt` 与 `ShazamRecognizer.kt` 文件头保留 GPL-3.0-or-later 声明及上游归属。Shazam 无公开 API，该功能调用其未公开 Android 端点，可能受官方调整、限流或网络环境影响；与 Shazam 官方无关。
-- 体积与性能：新增代码约 700 行 Kotlin，复用现有 OkHttp/Coil/Compose，无新增依赖；Release v0.13.0 / versionCode 24 为 **9,188,026 字节（约 9.19 MB）**，仍低于 10 MB；冷启动仍为 R8 Release。
+- 体积与性能：新增代码约 700 行 Kotlin，复用现有 OkHttp/Coil/Compose，无新增依赖；Release v0.13.0 / versionCode 24 为 **9,204,410 字节（约 9.20 MB）**，仍低于 10 MB；冷启动仍为 R8 Release。
 - 截图：`docs/screenshots/09-recognize.jpg`（暮色主题「正在聆听」界面）。
-- APK：`artifacts/android/QuarkMedia-release-0.13.0.apk`，SHA-256 `bf2c2ab78143e45f4c1921e00296af0606731ff29789c2c0c8220513724b2663`。
+- APK：`artifacts/android/QuarkMedia-release-0.13.0.apk`，SHA-256 `bab73f52879133e1a7cecbe7aad773075408a7a274ce9846b5de5084d3c21195`。
+
+
+## v0.13.0 补充：U盘合集 MP3 内嵌封面与歌词（ID3v2）
+
+- 反馈与定位：用户截图中的夸克分享目录「U盘车载专用 3068 首 24G」有 20 个子目录（如 `01抖音流行最新歌曲-不改音响提升数倍`），扫描得到 3066 首 MP3、20 个专辑组；目录内没有任何 `cover.jpg` 或 `.lrc`，文件名为 `005.曾惜 - 讲真的.mp3` 等。下载样本前 1 MiB 解析 ID3v2.3：每个 MP3 内嵌 `TIT2`（歌名）、`TPE1`（歌手）、`TALB`（专辑）与 `APIC`（约 99.8 KB 的 JPEG 封面，如 `image/jpeg`、`图片类型 3`、`PRIV` 等），但没有 `USLT` 内嵌歌词。旧扫描器不会读 ID3，把整个文件名当作标题、把分类目录当作歌手/专辑，导致封面为空、LRCLIB 用错误元数据查不到歌词。
+- 修复 1（扫描器解析文件名）：`Id3Tag.kt` 新增 `splitArtistAndTitle`，`buildQuarkTracks` 对 `NNN.歌手 - 歌名.mp3` 优先拆出歌手与歌名（如 `曾惜` / `讲真的`、`G.E.M.邓紫棋` / `光年之外`）；无该格式时保持原目录逻辑，`titleFromFileName` 兼容旧测试。
+- 修复 2（按需读取内嵌封面与标签）：
+  - `QuarkClient.fetchPrefix(cookie, fid, maxBytes)`：用带终点的 Range 只取 MP3 前缀（初始 512 KiB，若 ID3 标签更大按 `requiredTagBytes` 补取到 4 MiB 上限），与现有 401/403/412 Cookie 轮转刷新逻辑一致。
+  - `Id3Tag.kt` 的纯 Kotlin `Id3TagParser` 解析 ID3v2.3/v2.4：`TIT2`/`TPE1`/`TPE2`/`TALB`/`USLT`/`APIC`；文本编码 0 对非 ASCII 回退 GB18030（兼容中文老式 ID3 标签），支持 UTF-16 BOM 与 UTF-8；APIC 校验 JPEG/PNG 魔数。
+  - `QuarkEmbeddedAssets.kt`：按歌曲 fid 缓存 `EmbeddedTags`（内存 + `failedTags` 防重复失败）；`albumCoverFile(context, albumKey, songId)` 将内嵌 APIC 存入 `filesDir/quark-covers/tag-<hash(albumKey)>.img`，同一专辑/目录的卡片与歌曲行共享缓存，只发一次网络请求；新增 `quark-tag-cover:` 虚拟封面模型。
+  - `Artwork` 支持 `quark-tag-cover:<albumKey>|<songId>`；`PlayerConnection.snapshotOf` 在无目录封面时自动回退到 `embeddedCoverModel(song)`，迷你播放器与正在播放页由此获得内嵌封面；`QuarkScreens` 的专辑卡/歌曲行/专辑详情使用 `QuarkEmbeddedAssets.albumCoverModel/trackCoverModel`。
+  - `NowPlayingScreen` 在 MP3 播放时异步读取 ID3 标签，用标签的标题/歌手/专辑覆盖旧扫描结果进行显示（如 `嘴巴嘟嘟 / 刘子璇 · 律动车载音乐`）。
+- 修复 3（歌词匹配）：
+  - `LyricsRepository.load` 先尝试目录 `.lrc`，再尝试 ID3 `USLT` 内嵌歌词；都没有时用多个候选查询 LRCLIB：ID3 标签（优先）→ 扫描元数据 → 歌手/歌名交换 → `A - B` 文件名拆分两种方向 → 仅标题；单个 LRCLIB 请求 8 秒超时，网络异常立即停止后续候选避免长时间转圈，HTTP 200 无匹配才继续候选。
+  - 修复旧索引中标题为 `沙漠骆驼 - 展展与罗罗`、歌手为分类目录名的历史缓存也能通过拆分候选找到正确歌词（样例 003 的 ID3 把标题/歌手标反，交换候选 `沙漠骆驼 / 展展与罗罗` 命中）。
+- 测试：新增 `MusicTagTest` 6 项（GBK ID3 文本与 APIC 封面、UTF-8 文本与 USLT 歌词、非法数据拒绝、文件名拆分、合集目录 `buildQuarkTracks` 解析、LRCLIB 交换/旧文件名候选）；JVM 合计 **42/42** 通过。
+- 模拟器端到端验证（Android 16，真实夸克网盘，debug 与 R8 release 均验证）：
+  - 扫描「U盘车载专用 3068 首 24G」得到 `3066 首歌曲 · 20 张专辑`；专辑卡与歌曲行显示内嵌的「全网音乐排行榜」JPEG 封面；`files/quark-covers/tag-*.img` 出现多个 99,809 字节缓存文件。
+  - 播放《嘴巴嘟嘟》：正在播放页显示 ID3 标题/歌手/专辑、内嵌封面作为头像与模糊背景；LRCLIB 返回同步歌词（如「春风吹 吹开花枝上只蝶」等 33 行）。截图：`v013-udisk-folder-detail.png`、`v013-release-udisk-nowplaying.png`。
+  - 说明：首版 release 测试出现一次标签读取异常/歌词请求超时（覆盖缓存封面仍在），最终构建已通过 debug/release 双端复验；最终 Release v0.13.0 / versionCode 24 为 **9,204,410 字节（约 9.20 MB）**，SHA-256 `bab73f52879133e1a7cecbe7aad773075408a7a274ce9846b5de5084d3c21195`。

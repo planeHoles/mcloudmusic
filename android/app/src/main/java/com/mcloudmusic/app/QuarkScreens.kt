@@ -1207,7 +1207,7 @@ private fun QuarkAlbumCard(album: QuarkAlbum, onClick: () -> Unit) {
             .padding(bottom = 2.dp),
     ) {
         Artwork(
-            model = quarkCoverModel(album.coverFid),
+            model = QuarkEmbeddedAssets.albumCoverModel(album),
             contentDescription = "${album.name} 封面",
             modifier = Modifier.fillMaxWidth().aspectRatio(1f),
             shape = RoundedCornerShape(12.dp),
@@ -1244,7 +1244,7 @@ private fun QuarkTrackRow(song: Song, active: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(
-            model = quarkCoverModel(song.coverFid),
+            model = QuarkEmbeddedAssets.trackCoverModel(song),
             contentDescription = null,
             modifier = Modifier.size(48.dp),
             shape = RoundedCornerShape(8.dp),
@@ -1311,7 +1311,7 @@ private fun QuarkAlbumDetailScreen(
             item {
                 Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Artwork(
-                        model = quarkCoverModel(album.coverFid),
+                        model = QuarkEmbeddedAssets.albumCoverModel(album),
                         contentDescription = "${album.name} 封面",
                         modifier = Modifier
                             .size(230.dp)

@@ -461,6 +461,7 @@ object QuarkLibraryController {
         settings.musicFolders = emptyList()
         QuarkIndexStore.clear(context)
         QuarkAssets.clear(context)
+        QuarkEmbeddedAssets.clear(context)
         QuarkRuntime.cookie = ""
         QuarkRuntime.client.invalidateAll()
         _state.value = QuarkUiState()

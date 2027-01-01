@@ -22,6 +22,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import java.io.File
+import java.net.URLDecoder
 
 internal const val QUARK_COVER_PREFIX = "quark-cover://"
 
@@ -75,6 +76,34 @@ internal fun Artwork(
     val context = LocalContext.current
     if (model.isNullOrBlank()) {
         ArtworkFallback(modifier, shape)
+        return
+    }
+    if (model.startsWith(QUARK_TAG_COVER_PREFIX)) {
+        val parts = model.removePrefix(QUARK_TAG_COVER_PREFIX).split('|', limit = 2)
+        val albumKey = parts.getOrNull(0)?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+        val songId = parts.getOrNull(1)?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+        if (albumKey.isNullOrBlank() || songId.isNullOrBlank()) {
+            ArtworkFallback(modifier, shape)
+            return
+        }
+        val file by produceState<File?>(
+            initialValue = QuarkEmbeddedAssets.cachedAlbumCover(context, albumKey),
+            key1 = albumKey,
+            key2 = songId,
+        ) {
+            value = QuarkEmbeddedAssets.albumCoverFile(context, albumKey, songId)
+        }
+        val loaded = file
+        if (loaded != null) {
+            AsyncImage(
+                model = loaded,
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                modifier = modifier.clip(shape),
+            )
+        } else {
+            ArtworkFallback(modifier, shape)
+        }
         return
     }
     if (model.startsWith(QUARK_COVER_PREFIX)) {

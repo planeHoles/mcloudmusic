@@ -61,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Lyrics and video subtitles use the Android system font (no bundled font). */
 internal val LyricsFontFamily = FontFamily.Default
@@ -81,6 +83,17 @@ internal fun NowPlayingScreen(
     var lyricsLoading by remember { mutableStateOf(false) }
     var lyricsError by remember { mutableStateOf<String?>(null) }
     val songId = state.mediaId
+    var embeddedTags by remember(songId) { mutableStateOf<EmbeddedTags?>(null) }
+    LaunchedEffect(songId, state.path) {
+        embeddedTags = if (songId != null && QuarkEmbeddedAssets.isMp3Path(state.path)) {
+            withContext(Dispatchers.IO) {
+                runCatching { QuarkEmbeddedAssets.tags(context, songId) }.getOrNull()
+            }
+        } else null
+    }
+    val displayTitle = embeddedTags?.title?.takeIf { it.isNotBlank() } ?: state.title.orEmpty()
+    val displayArtist = embeddedTags?.artist?.takeIf { it.isNotBlank() } ?: state.artist
+    val displayAlbum = embeddedTags?.album?.takeIf { it.isNotBlank() } ?: state.album
     LaunchedEffect(songId, state.source, state.lyricsFid) {
         lyrics = null
         lyricsError = null
@@ -199,14 +212,14 @@ internal fun NowPlayingScreen(
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(
                     model = state.artworkUrl,
-                    contentDescription = "${state.title.orEmpty()} 封面",
+                    contentDescription = "$displayTitle 封面",
                     modifier = Modifier.size(70.dp).shadow(18.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black, spotColor = Color.Black),
                     shape = RoundedCornerShape(16.dp),
                 )
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        state.title.orEmpty(),
+                        displayTitle,
                         color = primaryText,
                         fontSize = 22.sp,
                         lineHeight = 27.sp,
@@ -216,7 +229,7 @@ internal fun NowPlayingScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        listOfNotNull(state.artist?.takeIf { it.isNotBlank() }, state.album?.takeIf { it.isNotBlank() })
+                        listOfNotNull(displayArtist?.takeIf { it.isNotBlank() }, displayAlbum?.takeIf { it.isNotBlank() })
                             .joinToString(" · ").ifBlank { "未知艺术家" },
                         color = secondaryText,
                         fontSize = 14.sp,
@@ -262,7 +275,7 @@ internal fun NowPlayingScreen(
                     ) {
                         Artwork(
                             model = state.artworkUrl,
-                            contentDescription = "${state.title.orEmpty()} 封面",
+                            contentDescription = "$displayTitle 封面",
                             modifier = Modifier.size(220.dp).shadow(28.dp, RoundedCornerShape(30.dp), ambientColor = Color.Black, spotColor = Color.Black),
                             shape = RoundedCornerShape(30.dp),
                         )
