@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -57,6 +58,8 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -78,6 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -215,7 +219,7 @@ internal fun SourcePickerScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("SOURCES", color = Accent, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
-                    Text("你的音乐在哪里？", color = Warm, fontFamily = FontFamily.Serif, fontSize = 31.sp, lineHeight = 38.sp)
+                    Text("你的音乐在哪里？", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 31.sp, lineHeight = 38.sp)
                     Text("两套曲库可以随时切换：一边是 Mac mini 上的私有 Navidrome，一边是夸克网盘本身。", color = Muted, fontSize = 13.sp, lineHeight = 21.sp)
                 }
             }
@@ -253,9 +257,9 @@ internal fun SourcePickerScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("APPEARANCE", color = Accent, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
-                    Text("玻璃配色", color = Warm, fontFamily = FontFamily.Serif, fontSize = 28.sp, lineHeight = 34.sp)
+                    Text("玻璃配色", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 28.sp, lineHeight = 34.sp)
                     Text(
-                        "暮色是暖琥珀与深墨；晨光把背景换成纯白，让玻璃像磨砂白瓷；海雾用深海蓝绿托出青色折射。点一下即可实时切换。",
+                        "暮色是暖琥珀与深墨；晨光以纯白为底、玫红为强调色，让玻璃像磨砂白瓷；海雾用深海蓝绿托出青色折射。点一下即可实时切换。",
                         color = Muted,
                         fontSize = 11.sp,
                         lineHeight = 18.sp,
@@ -293,7 +297,7 @@ private fun ThemeChip(mode: AppThemeMode, selected: Boolean, onClick: () -> Unit
     }
     val previewAccent = when (mode) {
         AppThemeMode.DARK -> Color(0xFFF2A65A)
-        AppThemeMode.LIGHT -> Color(0xFFB9572F)
+        AppThemeMode.LIGHT -> Color(0xFFFA2B56)
         AppThemeMode.OCEAN -> Color(0xFF63D8D0)
     }
     Surface(
@@ -360,7 +364,7 @@ private fun SourceOptionCard(
                     }
                 }
             }
-            Text(title, color = Warm, fontFamily = FontFamily.Serif, fontSize = 26.sp, lineHeight = 32.sp)
+            Text(title, color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 26.sp, lineHeight = 32.sp)
             Text(description, color = Muted, fontSize = 12.sp, lineHeight = 20.sp)
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 for (bullet in bullets) {
@@ -436,7 +440,7 @@ private fun QuarkLoginScreen(
         ) {
             Text("QUARK DRIVE · DIRECT", color = Accent, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
-            Text("登录夸克网盘", color = Warm, fontFamily = FontFamily.Serif, fontSize = 31.sp, lineHeight = 38.sp)
+            Text("登录夸克网盘", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 31.sp, lineHeight = 38.sp)
             Spacer(Modifier.height(6.dp))
             Text(
                 "登录后选择 music 或任意音乐目录。音频直链播放，不经过 Mac mini；Cookie 只保存在本机，使用 Android Keystore 加密。",
@@ -700,7 +704,7 @@ private fun QuarkFolderPickerScreen(
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
             Text("QUARK DRIVE", color = Accent, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(7.dp))
-            Text("选择音乐文件夹", color = Warm, fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 37.sp)
+            Text("选择音乐文件夹", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 30.sp, lineHeight = 37.sp)
             Spacer(Modifier.height(5.dp))
             Text(
                 "分页读取整个目录，支持中文、英文和 emoji 名称；点开文件夹后按底部按钮同步。",
@@ -881,7 +885,7 @@ private fun QuarkScanningScreen(
                 BrandMark(modifier = Modifier.size(62.dp))
             }
             Spacer(Modifier.height(24.dp))
-            Text("正在整理夸克曲库", color = Warm, fontFamily = FontFamily.Serif, fontSize = 29.sp, textAlign = TextAlign.Center)
+            Text("正在整理夸克曲库", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 29.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Text(
                 "首次同步会遍历所选目录并写入本机索引；以后打开 App 直接显示缓存，再在后台检查更新。",
@@ -948,7 +952,6 @@ private fun QuarkScanningScreen(
         }
     }
 }
-
 @Composable
 private fun QuarkLibraryScreen(
     baseUrl: String,
@@ -988,7 +991,15 @@ private fun QuarkLibraryScreen(
             containerColor = Color.Transparent,
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
             topBar = {
-                MCloudTopBar("夸克直连", true, sourceLabel = "来源 · 夸克网盘 ⇄", onSource = onOpenSourcePicker)
+                QuarkLibraryTopBar(
+                    state = state,
+                    index = index,
+                    onRefresh = onRefresh,
+                    onChangeFolder = onChangeFolder,
+                    onRelogin = onRelogin,
+                    onOpenSourcePicker = onOpenSourcePicker,
+                    onLogout = onLogout,
+                )
             },
         ) { padding ->
             LazyColumn(
@@ -996,22 +1007,11 @@ private fun QuarkLibraryScreen(
                 contentPadding = PaddingValues(
                     start = 20.dp,
                     end = 20.dp,
-                    top = 10.dp,
-                    bottom = if (playerState.title != null) 108.dp else 28.dp,
+                    top = 4.dp,
+                    bottom = if (playerState.title != null) 108.dp else 32.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-            if (needle.isEmpty()) {
-                item {
-                    QuarkHeroCard(
-                        state = state,
-                        index = index,
-                        albumCount = albums.size,
-                        onRefresh = onRefresh,
-                        onChangeFolder = onChangeFolder,
-                        onLogout = onLogout,
-                    )
-                }
                 if (state.scanning) {
                     item { QuarkBackgroundSyncCard(progress = state.progress, index = index) }
                 }
@@ -1020,124 +1020,110 @@ private fun QuarkLibraryScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ErrorCard(state.error)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(14.dp)) { Text("重试同步", fontSize = 12.sp) }
-                                OutlinedButton(onClick = onRelogin, shape = RoundedCornerShape(14.dp)) { Text("重新登录夸克", fontSize = 12.sp) }
+                                Button(
+                                    onClick = onRefresh,
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
+                                ) { Text("重试同步", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                                OutlinedButton(onClick = onRelogin, shape = RoundedCornerShape(999.dp)) { Text("重新登录", fontSize = 13.sp) }
                             }
                         }
                     }
                 }
                 if (!index.complete && !state.scanning) {
                     item {
-                        Surface(shape = RoundedCornerShape(18.dp), color = Accent.copy(alpha = 0.08f), border = BorderStroke(1.dp, Accent.copy(alpha = 0.20f))) {
-                            Text(
-                                "这次扫描有 ${index.failedFolders} 个目录未读到，曲库可能不完整；点「重新同步」会补齐。",
-                                color = Warm.copy(alpha = 0.82f),
-                                fontSize = 11.sp,
-                                lineHeight = 18.sp,
-                                modifier = Modifier.padding(14.dp),
+                        Text(
+                            "有 ${index.failedFolders} 个目录未读到，曲库可能不完整；点右上角刷新可补齐。",
+                            color = Muted,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                        )
+                    }
+                }
+                item {
+                    CleanSearchField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = "搜索歌曲、专辑、艺人",
+                    )
+                }
+                if (needle.isNotEmpty()) {
+                    item {
+                        Text(
+                            "找到 ${filteredTracks.size} 首歌曲 · ${filteredAlbums.size} 张专辑",
+                            color = Muted,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    if (filteredAlbums.isNotEmpty()) {
+                        item { SectionTitle("", "专辑") }
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = 8.dp)) {
+                                items(filteredAlbums.take(20), key = { "q-album-${it.id}" }) { album ->
+                                    QuarkAlbumCard(album = album, onClick = { onOpenAlbum(album) })
+                                }
+                            }
+                        }
+                    }
+                    if (filteredTracks.isEmpty()) {
+                        item {
+                            Text("没有找到「$needle」相关的内容", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 18.dp))
+                        }
+                    } else {
+                        itemsIndexed(filteredTracks.take(120), key = { i, song -> "q-search-${song.id}-$i" }) { i, song ->
+                            QuarkTrackRow(
+                                song = song,
+                                active = playerState.mediaId == song.id,
+                                onClick = { onPlay(filteredTracks, i) },
+                            )
+                        }
+                        if (filteredTracks.size > 120) {
+                            item { Text("仅显示前 120 条结果，输入更完整的关键词可缩小范围。", color = Muted, fontSize = 11.sp) }
+                        }
+                    }
+                } else if (index.tracks.isEmpty()) {
+                    item {
+                        Column(modifier = Modifier.fillMaxWidth().padding(top = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("这个目录里没有音频", color = Warm, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("请确认所选目录包含 mp3、flac、m4a、wav 等音频文件；也可以换一个上级目录再试。", color = Muted, fontSize = 14.sp, lineHeight = 21.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = onChangeFolder, shape = RoundedCornerShape(999.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) { Text("更换文件夹", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                                OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(999.dp)) { Text("重新同步", fontSize = 13.sp) }
+                            }
+                        }
+                    }
+                } else {
+                    val featured = albums.firstOrNull {
+                        it.coverFid != null && it.artist != "未知艺术家" && it.artist != "未知歌手"
+                    } ?: albums.firstOrNull { it.coverFid != null } ?: albums.firstOrNull()
+                    if (featured != null) {
+                        item {
+                            QuarkFeaturedCard(
+                                album = featured,
+                                onPlay = { onPlay(featured.tracks, 0) },
+                                onOpenAlbum = { onOpenAlbum(featured) },
                             )
                         }
                     }
-                }
-            }
-            item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("搜索夸克曲库") },
-                    placeholder = { Text("歌曲、专辑、艺术家") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Accent) },
-                    trailingIcon = {
-                        if (query.isNotBlank()) {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "清除搜索", tint = Muted)
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
-                )
-            }
-            if (needle.isNotEmpty()) {
-                item {
-                    Text(
-                        "在夸克曲库中找到 ${filteredTracks.size} 首歌曲 · ${filteredAlbums.size} 张专辑",
-                        color = Muted,
-                        fontSize = 11.sp,
-                    )
-                }
-                if (filteredAlbums.isNotEmpty()) {
-                    item { SectionTitle("ALBUMS ON DRIVE", "相关专辑") }
-                    item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = 8.dp)) {
-                            items(filteredAlbums.take(20), key = { "q-album-${it.id}" }) { album ->
-                                QuarkAlbumCard(album = album, onClick = { onOpenAlbum(album) })
+                    if (albums.isNotEmpty()) {
+                        item { SectionTitle("", "专辑") }
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = 8.dp)) {
+                                items(albums, key = { "album-${it.id}" }) { album ->
+                                    QuarkAlbumCard(album = album, onClick = { onOpenAlbum(album) })
+                                }
                             }
                         }
                     }
-                }
-                if (filteredTracks.isEmpty()) {
-                    item {
-                        Text("没有找到「$needle」相关的歌曲，换一个关键词试试。", color = Muted, fontSize = 12.sp, lineHeight = 19.sp, modifier = Modifier.padding(vertical = 10.dp))
-                    }
-                } else {
-                    itemsIndexed(filteredTracks.take(120), key = { i, song -> "q-search-${song.id}-$i" }) { i, song ->
+                    item { SectionTitle("", "歌曲") }
+                    itemsIndexed(index.tracks, key = { i, song -> "track-${song.id}-$i" }) { i, song ->
                         QuarkTrackRow(
                             song = song,
                             active = playerState.mediaId == song.id,
-                            onClick = { onPlay(filteredTracks, i) },
-                        )
-                    }
-                    if (filteredTracks.size > 120) {
-                        item { Text("仅显示前 120 条结果，输入更完整的关键词可缩小范围。", color = Muted, fontSize = 10.sp) }
-                    }
-                }
-            } else if (index.tracks.isEmpty()) {
-                item {
-                    Surface(shape = RoundedCornerShape(24.dp), color = InkSurface, border = BorderStroke(1.dp, Hairline)) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("这个目录里没有找到音频", color = Warm, fontFamily = FontFamily.Serif, fontSize = 24.sp)
-                            Text("请确认所选目录包含 mp3、flac、m4a、wav 等音频文件；也可以换一个上级目录再试。", color = Muted, fontSize = 12.sp, lineHeight = 19.sp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = onChangeFolder, shape = RoundedCornerShape(999.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) { Text("更换文件夹", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                                OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(999.dp)) { Text("重新同步", fontSize = 12.sp) }
-                            }
-                        }
-                    }
-                }
-            } else {
-                val featured = albums.firstOrNull {
-                    it.coverFid != null && it.artist != "未知艺术家" && it.artist != "未知歌手"
-                } ?: albums.firstOrNull { it.coverFid != null } ?: albums.firstOrNull()
-                if (featured != null) {
-                    item {
-                        QuarkFeaturedCard(
-                            album = featured,
-                            onPlay = { onPlay(featured.tracks, 0) },
-                            onOpenAlbum = { onOpenAlbum(featured) },
+                            onClick = { onPlay(index.tracks, i) },
                         )
                     }
                 }
-                if (albums.isNotEmpty()) {
-                    item { SectionTitle("ALBUMS ON DRIVE", "网盘专辑") }
-                    item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = 8.dp)) {
-                            items(albums, key = { "album-${it.id}" }) { album ->
-                                QuarkAlbumCard(album = album, onClick = { onOpenAlbum(album) })
-                            }
-                        }
-                    }
-                }
-                item { SectionTitle("ALL TRACKS", "全部歌曲") }
-                itemsIndexed(index.tracks, key = { i, song -> "track-${song.id}-$i" }) { i, song ->
-                    QuarkTrackRow(
-                        song = song,
-                        active = playerState.mediaId == song.id,
-                        onClick = { onPlay(index.tracks, i) },
-                    )
-                }
-            }
             }
         }
         if (playerState.title != null) {
@@ -1156,93 +1142,76 @@ private fun QuarkLibraryScreen(
 }
 
 @Composable
-private fun QuarkHeroCard(
+private fun QuarkLibraryTopBar(
     state: QuarkUiState,
     index: QuarkIndex,
-    albumCount: Int,
     onRefresh: () -> Unit,
     onChangeFolder: () -> Unit,
+    onRelogin: () -> Unit,
+    onOpenSourcePicker: () -> Unit,
     onLogout: () -> Unit,
 ) {
-    Box(
+    var menuOpen by remember { mutableStateOf(false) }
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(HeroStart, HeroMid, InkSurface),
-                ),
-            )
-            .border(1.dp, Hairline, RoundedCornerShape(28.dp)),
+            .background(Ink)
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("QUARK DRIVE · DIRECT", color = Accent, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (isLightTheme) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.22f),
-                    border = BorderStroke(1.dp, Hairline),
-                ) {
-                    Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (state.scanning) Accent else Good))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (state.scanning) "后台同步中" else "直链已就绪", color = Warm.copy(alpha = 0.86f), fontSize = 10.sp)
-                    }
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    "资料库",
+                    color = Warm,
+                    fontSize = 34.sp,
+                    lineHeight = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.8).sp,
+                )
+                Text(
+                    if (state.scanning) "夸克网盘 · 正在同步…" else "夸克网盘 · ${index.tracks.size} 首歌曲",
+                    color = Muted,
+                    fontSize = 14.sp,
+                )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(index.rootName.ifBlank { "夸克曲库" }, color = Warm, fontFamily = FontFamily.Serif, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Medium)
-                Text("来自夸克网盘 /${index.rootName.ifBlank { "music" }} · 音频不落盘，封面与 .lrc 按需读取", color = Warm.copy(alpha = 0.58f), fontSize = 11.sp, lineHeight = 17.sp)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                QuarkStat(index.tracks.size.toString(), "首歌曲")
-                QuarkStat(albumCount.toString(), "张专辑")
-                QuarkStat(index.foldersScanned.toString(), "个目录")
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onRefresh,
-                    enabled = !state.scanning,
-                    shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent, disabledContainerColor = Accent.copy(alpha = 0.45f), disabledContentColor = OnAccent.copy(alpha = 0.7f)),
-                    contentPadding = PaddingValues(horizontal = 15.dp, vertical = 9.dp),
-                ) {
-                    if (state.scanning) {
-                        CircularProgressIndicator(modifier = Modifier.size(15.dp), color = OnAccent, strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (state.scanning) "同步中" else "重新同步", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-                OutlinedButton(
-                    onClick = onChangeFolder,
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, Hairline),
-                    contentPadding = PaddingValues(horizontal = 15.dp, vertical = 9.dp),
-                ) {
-                    Icon(Icons.Rounded.Folder, contentDescription = null, tint = Warm.copy(alpha = 0.8f), modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("更换文件夹", color = Warm.copy(alpha = 0.86f), fontSize = 12.sp)
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Lock, contentDescription = null, tint = Muted, modifier = Modifier.size(12.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("Cookie 已用 Keystore 加密 · 上次同步 ${formatSyncTime(index.scannedAt)}", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                TextButton(onClick = onLogout, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                    Text("退出登录", color = Muted, fontSize = 10.sp)
+            CircleActionButton(
+                icon = Icons.Rounded.Refresh,
+                contentDescription = "重新同步",
+                onClick = onRefresh,
+                enabled = !state.scanning,
+                loading = state.scanning,
+            )
+            Spacer(Modifier.width(10.dp))
+            Box {
+                CircleActionButton(
+                    icon = Icons.Rounded.MoreHoriz,
+                    contentDescription = "更多操作",
+                    onClick = { menuOpen = true },
+                )
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("切换曲库来源…") },
+                        onClick = { menuOpen = false; onOpenSourcePicker() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("更换文件夹…") },
+                        onClick = { menuOpen = false; onChangeFolder() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("重新登录夸克…") },
+                        onClick = { menuOpen = false; onRelogin() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("退出夸克登录", color = Bad) },
+                        onClick = { menuOpen = false; onLogout() },
+                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun QuarkStat(value: String, label: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(value, color = Warm, fontFamily = FontFamily.Serif, fontSize = 28.sp, fontWeight = FontWeight.Medium, lineHeight = 31.sp)
-        Text(label, color = Warm.copy(alpha = 0.52f), fontSize = 10.sp)
     }
 }
 
@@ -1284,45 +1253,54 @@ private fun quarkCoverModel(fid: String?): String? =
 
 @Composable
 private fun QuarkFeaturedCard(album: QuarkAlbum, onPlay: () -> Unit, onOpenAlbum: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(310.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .clickable(onClick = onOpenAlbum),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Artwork(
             model = quarkCoverModel(album.coverFid),
             contentDescription = "${album.name} 封面",
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(28.dp),
-        )
-        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0x990A0A0C), Color(0xF20A0A0C)),
-                    ),
-                ),
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .shadow(
+                    14.dp,
+                    RoundedCornerShape(22.dp),
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = 0.10f),
+                    spotColor = Color.Black.copy(alpha = 0.14f),
+                )
+                .clickable(onClick = onOpenAlbum),
+            shape = RoundedCornerShape(22.dp),
         )
-        Column(
-            modifier = Modifier.align(Alignment.BottomStart).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Text("ALBUM · QUARK DRIVE", color = Color.White.copy(alpha = 0.66f), fontSize = 9.sp, letterSpacing = 1.6.sp)
-            Text(album.name, color = Color.White, fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("${album.artist} · ${album.tracks.size} 首 · 封面来自网盘目录", color = Color.White.copy(alpha = 0.76f), fontSize = 11.sp)
-            Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    album.name,
+                    color = Warm,
+                    fontSize = 22.sp,
+                    lineHeight = 27.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(onClick = onOpenAlbum),
+                )
+                Text(
+                    "${album.artist} · ${album.tracks.size} 首歌曲",
+                    color = Muted,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Button(
                 onClick = onPlay,
-                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.size(46.dp),
+                shape = CircleShape,
+                contentPadding = PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
             ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("播放整张", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Icon(Icons.Rounded.PlayArrow, contentDescription = "播放整张", modifier = Modifier.size(26.dp))
             }
         }
     }
@@ -1332,20 +1310,34 @@ private fun QuarkFeaturedCard(album: QuarkAlbum, onPlay: () -> Unit, onOpenAlbum
 private fun QuarkAlbumCard(album: QuarkAlbum, onClick: () -> Unit) {
     Column(
         modifier = Modifier
-            .width(132.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .width(150.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(bottom = 4.dp),
+            .padding(bottom = 2.dp),
     ) {
         Artwork(
             model = quarkCoverModel(album.coverFid),
             contentDescription = "${album.name} 封面",
             modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(12.dp),
         )
-        Spacer(Modifier.height(7.dp))
-        Text(album.name, color = Warm, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("${album.artist} · ${album.tracks.size} 首", color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            album.name,
+            color = Warm,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            album.artist,
+            color = Muted,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -1354,22 +1346,35 @@ private fun QuarkTrackRow(song: Song, active: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .background(if (active) Accent.copy(alpha = 0.10f) else Color.Transparent)
-            .padding(horizontal = 6.dp, vertical = 7.dp),
+            .background(if (active) Accent.copy(alpha = 0.08f) else Color.Transparent)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(
             model = quarkCoverModel(song.coverFid),
             contentDescription = null,
-            modifier = Modifier.size(50.dp),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.size(48.dp),
+            shape = RoundedCornerShape(8.dp),
         )
         Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(song.title, color = if (active) Accent else Warm, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${song.artist} · ${song.album}", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                song.title,
+                color = if (active) Accent else Warm,
+                fontSize = 15.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                song.artist,
+                color = Muted,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Spacer(Modifier.width(8.dp))
         if (active) {
@@ -1379,7 +1384,7 @@ private fun QuarkTrackRow(song: Song, active: Boolean, onClick: () -> Unit) {
                 ?: formatFileSize(song.sizeBytes).takeIf { it.isNotBlank() }
                 ?: ""
             if (meta.isNotBlank()) {
-                Text(meta, color = Muted, fontSize = 9.sp, letterSpacing = 0.5.sp)
+                Text(meta, color = Muted, fontSize = 11.sp)
             }
         }
     }
@@ -1400,7 +1405,7 @@ private fun QuarkAlbumDetailScreen(
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-            topBar = { MCloudTopBar("专辑", true, onBack = onBack) },
+            topBar = { CleanBackBar("专辑", onBack) },
         ) { padding ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding().glassBackdropSource(glassBackdrop),
@@ -1417,22 +1422,31 @@ private fun QuarkAlbumDetailScreen(
                     Artwork(
                         model = quarkCoverModel(album.coverFid),
                         contentDescription = "${album.name} 封面",
-                        modifier = Modifier.size(196.dp),
-                        shape = RoundedCornerShape(26.dp),
+                        modifier = Modifier
+                            .size(230.dp)
+                            .shadow(
+                                14.dp,
+                                RoundedCornerShape(16.dp),
+                                clip = false,
+                                ambientColor = Color.Black.copy(alpha = 0.10f),
+                                spotColor = Color.Black.copy(alpha = 0.14f),
+                            ),
+                        shape = RoundedCornerShape(16.dp),
                     )
+                    Spacer(Modifier.height(18.dp))
+                    Text(album.name, color = Warm, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(album.artist, color = Accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                    Text("${album.tracks.size} 首歌曲 · 夸克网盘", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(16.dp))
-                    Text(album.name, color = Warm, fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 36.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(album.artist, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                    Text("${album.tracks.size} 首歌曲 · 夸克网盘直连", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-                    Spacer(Modifier.height(13.dp))
                     Button(
                         onClick = { onPlay(album.tracks, 0) },
                         shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
+                        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("播放整张", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("播放", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                 }
             }
@@ -1465,26 +1479,25 @@ private fun QuarkAlbumTrackRow(song: Song, number: Int, active: Boolean, onClick
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .background(if (active) Accent.copy(alpha = 0.10f) else Color.Transparent)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 4.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             number.toString().padStart(2, '0'),
-            color = if (active) Accent else Muted.copy(alpha = 0.8f),
-            fontFamily = FontFamily.Serif,
+            color = if (active) Accent else Muted,
             fontSize = 15.sp,
-            modifier = Modifier.width(30.dp),
+            modifier = Modifier.width(32.dp),
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(song.title, color = if (active) Accent else Warm, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${song.artist} · ${song.album}", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, color = if (active) Accent else Warm, fontSize = 16.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.artist, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         if (active) {
             Icon(Icons.Rounded.GraphicEq, contentDescription = "正在播放", tint = Accent, modifier = Modifier.size(18.dp))
         } else {
             val meta = song.suffix?.uppercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: formatFileSize(song.sizeBytes)
-            if (meta.isNotBlank()) Text(meta, color = Muted, fontSize = 9.sp, letterSpacing = 0.5.sp)
+            if (meta.isNotBlank()) Text(meta, color = Muted, fontSize = 11.sp)
         }
     }
 }

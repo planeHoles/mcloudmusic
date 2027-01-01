@@ -148,13 +148,13 @@ internal val InkSurface: Color
     }
 internal val InkRaised: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFFF3F3F3)
+        AppThemeMode.LIGHT -> Color(0xFFF2F2F7)
         AppThemeMode.OCEAN -> Color(0xFF123541)
         AppThemeMode.DARK -> Color(0xFF1E1E25)
     }
 internal val Accent: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFFB9572F)
+        AppThemeMode.LIGHT -> Color(0xFFFA2B56)
         AppThemeMode.OCEAN -> Color(0xFF63D8D0)
         AppThemeMode.DARK -> Color(0xFFF2A65A)
     }
@@ -166,45 +166,51 @@ internal val OnAccent: Color
     }
 internal val AccentEnd: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFF9F4322)
+        AppThemeMode.LIGHT -> Color(0xFFFF375F)
         AppThemeMode.OCEAN -> Color(0xFF3FAEB2)
         AppThemeMode.DARK -> Color(0xFFE8674F)
     }
 internal val Warm: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFF121212)
+        AppThemeMode.LIGHT -> Color(0xFF000000)
         AppThemeMode.OCEAN -> Color(0xFFEAF6F4)
         AppThemeMode.DARK -> Color(0xFFF5F1EB)
     }
 internal val Muted: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFF737373)
+        AppThemeMode.LIGHT -> Color(0xFF6E6E73)
         AppThemeMode.OCEAN -> Color(0xFF8CA9AE)
         AppThemeMode.DARK -> Color(0xFFA9A39C)
     }
 internal val Good: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFF2F856A)
+        AppThemeMode.LIGHT -> Color(0xFF34C759)
         AppThemeMode.OCEAN -> Color(0xFF8FE3B0)
         AppThemeMode.DARK -> Color(0xFF9EE6C4)
     }
 internal val Bad: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFFBB4638)
+        AppThemeMode.LIGHT -> Color(0xFFFF3B30)
         AppThemeMode.OCEAN -> Color(0xFFF28B82)
         AppThemeMode.DARK -> Color(0xFFF08A7A)
     }
+internal val FieldFill: Color
+    get() = when (AppThemeModeState) {
+        AppThemeMode.LIGHT -> Color(0xFFF2F2F7)
+        AppThemeMode.OCEAN -> Color(0xFF0F2E38)
+        AppThemeMode.DARK -> Color(0xFF1C1C1E)
+    }
 internal val Hairline: Color
-    get() = if (isLightTheme) Color(0xFF000000).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.09f)
+    get() = if (isLightTheme) Color(0xFF3C3C43).copy(alpha = 0.12f) else Color.White.copy(alpha = 0.09f)
 internal val HeroStart: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFFFFF5EF)
+        AppThemeMode.LIGHT -> Color(0xFFF7F7F9)
         AppThemeMode.OCEAN -> Color(0xFF0A303B)
         AppThemeMode.DARK -> Color(0xFF2B1C17)
     }
 internal val HeroMid: Color
     get() = when (AppThemeModeState) {
-        AppThemeMode.LIGHT -> Color(0xFFFFFAF7)
+        AppThemeMode.LIGHT -> Color(0xFFFAFAFC)
         AppThemeMode.OCEAN -> Color(0xFF0A2933)
         AppThemeMode.DARK -> Color(0xFF1C1518)
     }
@@ -849,7 +855,7 @@ private fun SetupScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("EMBEDDED TAILNET", color = Accent, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
-                    Text("把 Tailscale 装进 App 里", color = Warm, fontFamily = FontFamily.Serif, fontSize = 31.sp, lineHeight = 39.sp)
+                    Text("把 Tailscale 装进 App 里", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 31.sp, lineHeight = 39.sp)
                     Text("mcloudmusic 在进程内启动用户态 Tailscale 节点，经本机回环代理访问 Mac mini。不需要安装或打开另一个 VPN App。", color = Muted, fontSize = 13.sp, lineHeight = 21.sp)
                 }
             }
@@ -930,7 +936,10 @@ private fun LibraryScreen(
     onOpenSourcePicker: () -> Unit,
 ) {
     val glassBackdrop = rememberGlassBackdrop()
-    Box(modifier = Modifier.fillMaxSize().background(Ink)) {
+    // Now Playing is an immersive room in every theme: the cover stays the
+    // dominant surface, with white type and dark glass controls (Apple Music
+    // keeps the full-screen player dark even when the library is light).
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF000000))) {
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -1142,7 +1151,7 @@ private fun StatsRow(health: HealthData) {
 private fun StatCard(label: String, value: Int, modifier: Modifier = Modifier) {
     Surface(modifier = modifier, shape = RoundedCornerShape(18.dp), color = InkSurface, border = BorderStroke(1.dp, Hairline)) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(value.toString(), color = Warm, fontFamily = FontFamily.Serif, fontSize = 28.sp, fontWeight = FontWeight.Medium)
+            Text(value.toString(), color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 28.sp, fontWeight = FontWeight.Medium)
             Text(label, color = Muted, fontSize = 10.sp)
         }
     }
@@ -1150,10 +1159,14 @@ private fun StatCard(label: String, value: Int, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun SectionTitle(eyebrow: String, title: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(eyebrow, color = Accent, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold)
-        Text(title, color = Warm, fontFamily = FontFamily.Serif, fontSize = 28.sp, fontWeight = FontWeight.Medium)
-    }
+    Text(
+        title,
+        color = Warm,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.3).sp,
+    )
 }
 
 @Composable
@@ -1186,7 +1199,7 @@ private fun FeaturedCard(album: Album, baseUrl: String, onPlay: () -> Unit, onOp
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text("TODAY'S PICK · ALBUM", color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp, letterSpacing = 1.6.sp)
-            Text(album.name, color = Color.White, fontFamily = FontFamily.Serif, fontSize = 32.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(album.name, color = Color.White, fontFamily = FontFamily.SansSerif, fontSize = 32.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${album.artist} · ${album.songCount} 首", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
             Text("点击封面查看曲目", color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp)
             Spacer(Modifier.height(4.dp))
@@ -1209,10 +1222,10 @@ private fun TrackRow(song: Song, baseUrl: String, active: Boolean, onClick: () -
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .background(if (active) Accent.copy(alpha = 0.1f) else Color.Transparent)
-            .padding(horizontal = 6.dp, vertical = 7.dp),
+            .background(if (active) Accent.copy(alpha = 0.08f) else Color.Transparent)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val cover = MCloudApi.coverUrl(baseUrl, song.coverArt, 160)
@@ -1221,18 +1234,18 @@ private fun TrackRow(song: Song, baseUrl: String, active: Boolean, onClick: () -
                 model = cover,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)).background(InkRaised),
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(InkRaised),
             )
         } else {
-            Box(modifier = Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)).background(InkRaised))
+            Box(modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(InkRaised))
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(song.title, color = if (active) Accent else Warm, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(song.artist, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, color = if (active) Accent else Warm, fontSize = 15.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.artist, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
-        Text(formatDuration(song.duration), color = Muted, fontSize = 10.sp)
+        Text(formatDuration(song.duration), color = Muted, fontSize = 11.sp)
     }
 }
 
@@ -1292,7 +1305,7 @@ private fun AlbumDetailScreen(
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = { MCloudTopBar("专辑", true, onBack = onBack) },
+            topBar = { CleanBackBar("专辑", onBack) },
         ) { padding ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding().glassBackdropSource(glassBackdrop),
@@ -1312,25 +1325,26 @@ private fun AlbumDetailScreen(
                             model = cover,
                             contentDescription = "${album.name} 封面",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(190.dp).clip(RoundedCornerShape(24.dp)).background(InkRaised),
+                            modifier = Modifier.size(224.dp).clip(RoundedCornerShape(16.dp)).background(InkRaised),
                         )
                     } else {
-                        Box(modifier = Modifier.size(190.dp).clip(RoundedCornerShape(24.dp)).background(InkRaised))
+                        Box(modifier = Modifier.size(224.dp).clip(RoundedCornerShape(16.dp)).background(InkRaised))
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Text(album.name, color = Warm, fontFamily = FontFamily.Serif, fontSize = 30.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(album.artist, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                    Text("${detail.songs.size} 首歌曲", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(18.dp))
+                    Text(album.name, color = Warm, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(album.artist, color = Accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                    Text("${detail.songs.size} 首歌曲 · 私有曲库", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                    Spacer(Modifier.height(16.dp))
                     Button(
                         onClick = { onPlay(detail.songs, 0) },
                         enabled = detail.songs.isNotEmpty(),
                         shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
+                        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("播放整张", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("播放", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                 }
             }
@@ -1425,7 +1439,7 @@ private fun NowPlayingScreen(
         } else {
             Box(
                 modifier = Modifier.fillMaxSize().background(
-                    Brush.radialGradient(listOf(HeroStart, Ink)),
+                    Brush.radialGradient(listOf(Color(0xFF232326), Color(0xFF000000))),
                 ),
             )
         }
@@ -1434,17 +1448,17 @@ private fun NowPlayingScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Ink.copy(alpha = if (isLightTheme) 0.54f else 0.30f),
-                        0.35f to Ink.copy(alpha = if (isLightTheme) 0.72f else 0.58f),
-                        0.72f to Ink.copy(alpha = if (isLightTheme) 0.90f else 0.88f),
-                        1f to Ink.copy(alpha = 0.98f),
+                        0f to Color(0xFF0A0A0C).copy(alpha = 0.34f),
+                        0.35f to Color(0xFF0A0A0C).copy(alpha = 0.58f),
+                        0.72f to Color(0xFF0A0A0C).copy(alpha = 0.88f),
+                        1f to Color(0xFF0A0A0C).copy(alpha = 0.98f),
                     ),
                 ),
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.radialGradient(listOf(Accent.copy(alpha = 0.10f), Color.Transparent))),
+                .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent))),
         )
         }
         Column(
@@ -1455,18 +1469,19 @@ private fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onClose, modifier = Modifier.offset(x = (-8).dp)) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Warm)
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White)
                 }
-                Text("NOW PLAYING", color = Warm.copy(alpha = 0.64f), fontSize = 9.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
+                Text("正在播放", color = Color.White.copy(alpha = 0.74f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.weight(1f))
-                Box(modifier = Modifier.liquidGlassPill(glassBackdrop).clip(RoundedCornerShape(999.dp))) {
+                Box(modifier = Modifier.liquidGlassPill(glassBackdrop, forceDark = true).clip(RoundedCornerShape(999.dp))) {
                     Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(if (state.source == SOURCE_QUARK) Accent else Good))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (state.source == SOURCE_QUARK) "夸克网盘 · 直连" else "私有曲库 · Navidrome",
-                            color = Warm.copy(alpha = 0.82f),
-                            fontSize = 9.sp,
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }
@@ -1476,26 +1491,26 @@ private fun NowPlayingScreen(
                 Artwork(
                     model = state.artworkUrl,
                     contentDescription = "${state.title.orEmpty()} 封面",
-                    modifier = Modifier.size(66.dp).shadow(16.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black, spotColor = Color.Black),
-                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.size(70.dp).shadow(18.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black, spotColor = Color.Black),
+                    shape = RoundedCornerShape(16.dp),
                 )
-                Spacer(Modifier.width(15.dp))
+                Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         state.title.orEmpty(),
-                        color = Warm,
-                        fontFamily = FontFamily.Serif,
-                        fontSize = 24.sp,
-                        lineHeight = 29.sp,
-                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        lineHeight = 27.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         listOfNotNull(state.artist?.takeIf { it.isNotBlank() }, state.album?.takeIf { it.isNotBlank() })
                             .joinToString(" · ").ifBlank { "未知艺术家" },
-                        color = Warm.copy(alpha = 0.62f),
-                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.68f),
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1518,7 +1533,18 @@ private fun NowPlayingScreen(
                             modifier = Modifier.size(210.dp).shadow(24.dp, RoundedCornerShape(28.dp), ambientColor = Color.Black, spotColor = Color.Black),
                             shape = RoundedCornerShape(28.dp),
                         )
-                        ErrorCard("歌词加载失败：$lyricsError")
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.Black.copy(alpha = 0.40f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                        ) {
+                            Text(
+                                "歌词加载失败：$lyricsError",
+                                color = Color(0xFFFFB4AB),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
                     }
                     !hasLyrics -> Column(
                         modifier = Modifier.fillMaxSize(),
@@ -1532,9 +1558,9 @@ private fun NowPlayingScreen(
                             shape = RoundedCornerShape(30.dp),
                         )
                         Spacer(Modifier.height(22.dp))
-                        Text("这首歌暂无歌词", color = Warm.copy(alpha = 0.72f), fontSize = 13.sp)
+                        Text("这首歌暂无歌词", color = Color.White.copy(alpha = 0.82f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(6.dp))
-                        Text("封面来自专辑目录；可在「来源」切换曲库", color = Muted.copy(alpha = 0.8f), fontSize = 10.sp)
+                        Text("这首歌暂时没有可用的歌词", color = Color.White.copy(alpha = 0.48f), fontSize = 12.sp)
                     }
                     else -> LazyColumn(
                         state = listState,
@@ -1545,82 +1571,72 @@ private fun NowPlayingScreen(
                         itemsIndexed(lines, key = { index, line -> "lyric-$index-${line.startMs}" }) { index, line ->
                             val synced = lyrics?.synced == true
                             val active = synced && index == currentLine
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = if (active) 7.dp else 5.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                if (active) {
-                                    Box(modifier = Modifier.width(24.dp).height(2.dp).clip(RoundedCornerShape(999.dp)).background(Accent))
-                                    Spacer(Modifier.height(9.dp))
-                                }
-                                Text(
-                                    line.text,
-                                    color = when {
-                                        active -> when {
-                                            isLightTheme -> Color(0xFF1F140F)
-                                            isOceanTheme -> Color(0xFFF0FCFA)
-                                            else -> Color(0xFFFFF2DE)
-                                        }
-                                        synced -> Warm.copy(alpha = if (isLightTheme) 0.58f else 0.42f)
-                                        else -> Warm.copy(alpha = if (isLightTheme) 0.82f else 0.86f)
-                                    },
-                                    fontSize = if (active) 21.sp else if (synced) 15.sp else 17.sp,
-                                    lineHeight = if (active) 29.sp else 24.sp,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                                )
-                            }
+                            Text(
+                                line.text,
+                                color = if (active) Color.White else Color.White.copy(alpha = if (synced) 0.40f else 0.86f),
+                                fontSize = if (active) 22.sp else if (synced) 16.sp else 17.sp,
+                                lineHeight = if (active) 30.sp else 25.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                letterSpacing = if (active) (-0.2).sp else 0.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = if (active) 8.dp else 6.dp),
+                            )
                         }
                     }
                 }
             }
             if (state.error != null) {
-                ErrorCard(state.error)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.Black.copy(alpha = 0.42f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                ) {
+                    Text(
+                        state.error,
+                        color = Color(0xFFFFB4AB),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
             }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .liquidGlassDock(glassBackdrop)
+                    .liquidGlassDock(glassBackdrop, forceDark = true)
                     .clip(RoundedCornerShape(30.dp)),
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Slider(
                         value = (state.currentTime / 1000f).coerceIn(0f, durationSeconds),
                         onValueChange = { onSeek((it * 1000L).toLong()) },
                         valueRange = 0f..durationSeconds,
                         modifier = Modifier.fillMaxWidth(),
                         colors = SliderDefaults.colors(
-                            thumbColor = Accent,
-                            activeTrackColor = Accent,
-                            inactiveTrackColor = Warm.copy(alpha = 0.16f),
+                            thumbColor = Color.White,
+                            activeTrackColor = Color.White,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.16f),
                         ),
                         thumb = {
                             Box(
                                 modifier = Modifier
-                                    .size(22.dp)
+                                    .size(20.dp)
                                     .liquidGlassOrb(
                                         glassBackdrop,
-                                        surface = if (isLightTheme) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f),
+                                        surface = Color.White.copy(alpha = 0.90f),
+                                        forceDark = true,
                                     ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(Accent),
-                                )
-                            }
+                            )
                         },
                         track = { sliderState ->
                             val fraction = (sliderState.value / durationSeconds).coerceIn(0f, 1f)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(8.dp)
-                                    .liquidGlassTrack(glassBackdrop),
+                                    .height(6.dp)
+                                    .liquidGlassTrack(glassBackdrop, forceDark = true),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 Box(
@@ -1628,7 +1644,7 @@ private fun NowPlayingScreen(
                                         .fillMaxWidth(fraction)
                                         .fillMaxHeight(0.5f)
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(Brush.horizontalGradient(listOf(Accent.copy(alpha = 0.95f), AccentEnd.copy(alpha = 0.95f)))),
+                                        .background(Color.White.copy(alpha = 0.92f)),
                                 )
                             }
                         },
@@ -1637,8 +1653,8 @@ private fun NowPlayingScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(formatDuration((state.currentTime / 1000L).toInt()), color = Warm.copy(alpha = 0.62f), fontSize = 10.sp)
-                        Text(formatDuration((state.duration / 1000L).toInt()), color = Warm.copy(alpha = 0.62f), fontSize = 10.sp)
+                        Text(formatDuration((state.currentTime / 1000L).toInt()), color = Color.White.copy(alpha = 0.60f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(formatDuration((state.duration / 1000L).toInt()), color = Color.White.copy(alpha = 0.60f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     }
                     Spacer(Modifier.height(2.dp))
                     Row(
@@ -1650,25 +1666,27 @@ private fun NowPlayingScreen(
                             backdrop = glassBackdrop,
                             onClick = onPrevious,
                             modifier = Modifier.size(52.dp),
-                            surface = if (isLightTheme) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f),
+                            surface = Color.White.copy(alpha = 0.10f),
+                            forceDark = true,
                         ) {
-                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", tint = Warm, modifier = Modifier.size(32.dp))
+                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", tint = Color.White, modifier = Modifier.size(32.dp))
                         }
                         Spacer(Modifier.width(22.dp))
                         LiquidGlassIconButton(
                             backdrop = glassBackdrop,
                             onClick = onToggle,
-                            modifier = Modifier.size(62.dp),
-                            surface = Accent.copy(alpha = 0.90f),
+                            modifier = Modifier.size(64.dp),
+                            surface = Color.White.copy(alpha = 0.92f),
+                            forceDark = true,
                         ) {
                             if (state.buffering) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), color = OnAccent, strokeWidth = 2.dp)
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color(0xFF111111), strokeWidth = 2.dp)
                             } else {
                                 Icon(
                                     if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (state.isPlaying) "暂停" else "播放",
-                                    tint = OnAccent,
-                                    modifier = Modifier.size(31.dp),
+                                    tint = Color(0xFF111111),
+                                    modifier = Modifier.size(32.dp),
                                 )
                             }
                         }
@@ -1677,9 +1695,10 @@ private fun NowPlayingScreen(
                             backdrop = glassBackdrop,
                             onClick = onNext,
                             modifier = Modifier.size(52.dp),
-                            surface = if (isLightTheme) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f),
+                            surface = Color.White.copy(alpha = 0.10f),
+                            forceDark = true,
                         ) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", tint = Warm, modifier = Modifier.size(32.dp))
+                            Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", tint = Color.White, modifier = Modifier.size(32.dp))
                         }
                     }
                 }
@@ -1725,7 +1744,7 @@ private fun SettingsScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("EMBEDDED NODE", color = Accent, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
-                    Text("内嵌 Tailscale 设置", color = Warm, fontFamily = FontFamily.Serif, fontSize = 32.sp)
+                    Text("内嵌 Tailscale 设置", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 32.sp)
                     Text("节点在 App 进程内运行；所有曲库请求先到 127.0.0.1 的回环代理，再由 tsnet 私网拨号到 Mac mini。", color = Muted, fontSize = 12.sp, lineHeight = 19.sp)
                 }
             }

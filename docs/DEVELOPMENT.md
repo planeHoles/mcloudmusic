@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.6.1，versionCode 11，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
+APK 审计：`com.mcloudmusic.app`，versionName 0.7.0，versionCode 12，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
 
 ### 8.3 模拟器实测
 
@@ -295,6 +295,14 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.6.1，versionCode 11，minSdk
   - 按用户反馈，页面与 Hero 背景只用纯色或克制渐变：移除曲库 Hero 卡右上角的 Tempo 图标水印与相关装饰，仅保留 `HeroStart → HeroMid → InkSurface` 的轻微渐变；页面背景仍是纯色 `Ink`。Now Playing 的封面背景沿用前序明确需求，不视为应用图标背景。
   - 模拟器实测：真实夸克 FLAC 在晨光与海雾下均 `PLAYING`，同步歌词与玻璃按钮/滑杆/迷你播放器正常；在「玻璃配色」中点击「海雾」实时切换成功，状态栏/导航栏图标与配色同步变化，无 Shader/RenderEffect/崩溃。
 - **v0.6.1 纯白晨光**：按用户「用白色试试」调整 `AppThemeMode.LIGHT`：`Ink=#FFFFFF`、`InkSurface=#FFFFFF`、`InkRaised=#F3F3F3`、`Warm=#121212`、`Muted=#737373`、`Accent` 保持赤陶橙 `#B9572F`；`Hairline` 改为中性黑 10%，`HeroStart=#FFF5EF`、`HeroMid=#FFFAF7`。`LiquidGlassUi` 亮色 dock 表面 `#80FFFFFF`、迷你播放器 `#F2FFFFFF`、pill `#99FFFFFF`。模拟器截图：`v061-white-library.png`、`v061-white-library-miniplayer.png`、`v061-white-miniplayer-album.png`、`v061-white-now-playing.png`；真实夸克 FLAC `PLAYING`、position≈32s、buffered≈87s，同步歌词正常。
+- **v0.7.0 Apple Music 式重设计**：用户在纯白版本反馈「还是不太行，达不到苹果那种审美」，因此不再只调底色，而是重构信息架构与排版：
+  - 晨光配色：`Ink/InkSurface=#FFFFFF`、`InkRaised=#F2F2F7`、`FieldFill=#F2F2F7`、`Accent=#FA2B56`、`AccentEnd=#FF375F`、`OnAccent=White`、`Warm=#000000`、`Muted=#6E6E73`、`Good=#34C759`、`Bad=#FF3B30`；`Hairline=#3C3C43 @ 12%`；Hero 仅保留极淡暖白渐变。全 UI 的 `FontFamily.Serif` 替换为 `FontFamily.SansSerif`，`SectionTitle` 改为 22sp Bold 无衬线、不再显示英文 overline。
+  - 新增 `CleanUi.kt`：`CleanSearchField`（浅灰填充 12dp 圆角、无描边、15sp 占位文字）、`CircleActionButton`（38dp 浅灰圆形图标按钮）、`CleanBackBar`（仅返回箭头 + 居中 17sp 标题，无状态胶囊）。
+  - 夸克曲库重写：`QuarkLibraryTopBar` 大标题「资料库」34sp Bold + 副标题「夸克网盘 · 1835 首歌曲」；刷新/更多操作收进圆形按钮，`DropdownMenu` 提供切换来源、更换文件夹、重新登录、退出；原统计 Hero 卡移除。首页内容依次为 `CleanSearchField`、大尺寸 1:1 精选专辑封面（22dp 圆角、柔和投影）+ 22sp Bold 标题 + 15sp 艺人/曲数 + 46dp 玫红圆形播放按钮，随后是「专辑」横向架（150dp 卡片、14sp 标题、12sp 艺人）与「歌曲」列表（48dp 8dp 圆角封面、15sp 标题、13sp 艺人、当前行 8% 粉底/玫红字）。搜索为空显示澄清灰文字。
+  - 专辑详情：`CleanBackBar`；230dp 圆角 16dp 居中封面；26sp Bold 标题；17sp 玫红艺人名；13sp 灰色「N 首歌曲 · 夸克网盘」；玫红胶囊「播放」按钮；曲目行 32dp 序号 + 16sp 标题/13sp 艺人 + 11sp FLAC。Navidrome 专辑页与歌曲行同步套用一致的无衬线、颜色与尺寸层级。
+  - 正在播放：不再跟随亮色主题，所有主题均为深色沉浸式封面模糊背景（固定深色 scrim）；「正在播放」15sp 白色标题、来源胶囊深色玻璃；封面缩略图 70dp/16dp 圆角；标题 22sp Bold 白色、艺人/专辑 14sp 70% 白；歌词为无衬线白色，当前行 22sp Bold 纯白、无额外琥珀短线，其他行 16sp Medium 40% 白，随播放居中滚动；控制 dock 使用 `forceDark=true` 的 Backdrop 深色玻璃，上一首/下一首为 10% 白玻璃圆钮、播放键为 92% 白玻璃圆钮 + 深色图标，进度条轨道为 14% 白玻璃、已播放段与 20dp 滑块为白色。
+  - 悬浮迷你播放器：`LiquidGlassUi.liquidGlassBar` 模糊从 8dp 提高到 18dp，亮色表面 `#FAFFFFFF`（约 98% 白），降低列表文字透出重影；保留圆角高光、阴影、背景折射与玫红圆形播放键。
+  - 模拟器实测（晨光/纯白）：真实夸克 FLAC `PLAYING`（position≈31s、buffered≈84s），同步歌词于忠实还原的深色播放页正常显示，专辑页与白玻璃迷你播放器渲染正常，无 Shader/RenderEffect/PlaybackException；截图：`v070-light-library.png`、`v070-light-album.png`、`v070-light-miniplayer-album.png`、`v070-now-playing.png`。
 
 **验证**
 

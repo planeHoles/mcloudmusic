@@ -175,7 +175,7 @@ Debug 构建支持 `dev_local_bff` 启动参数：跳过 tsnet，直接访问经
 
 ```bash
 adb reverse tcp:4580 tcp:4580
-adb install -r ../artifacts/android/mcloudmusic-debug-0.6.1.apk
+adb install -r ../artifacts/android/mcloudmusic-debug-0.7.0.apk
 adb shell am start -n com.mcloudmusic.app/.MainActivity --ez dev_local_bff true
 ```
 
@@ -235,6 +235,7 @@ adb shell am start -n com.mcloudmusic.app/.MainActivity \
 - **v0.5.0 Liquid Glass 界面（模拟器实测）**：接入 `Kyant0/AndroidLiquidGlass` 的 `backdrop:1.0.0`，升级工具链到 Kotlin 2.2.21 + Compose 1.9.4 + Material3 1.4.0。底部迷你播放器改为悬浮玻璃胶囊（`LayerBackdrop` 记录滚动列表，叠加 vibrancy/blur/`lens`、高光与阴影边），在曲库/专辑详情中可透出并折射下方专辑封面与列表；「正在播放」的底部 dock、上一首/暂停/下一首圆形按钮、进度滑杆玻璃轨道与圆形滑块、来源胶囊全部使用 Backdrop。模拟器用真实夸克 FLAC 验证播放 `PLAYING`、同步歌词与所有玻璃控件正常渲染，无 RenderEffect/RuntimeShader 崩溃；为可读性把迷你播放器底色提高到 94% 墨色并加大模糊（避免列表文字透出重影），Now Playing dock 保持更通透的折射效果。归属与 Apache-2.0 全文见 `THIRD_PARTY_NOTICES.md` / `licenses/ANDROID_LIQUID_GLASS-APACHE-2.0.txt`。
 - **v0.6.0 三套玻璃配色（模拟器实测）**：`AppThemeMode` 支持暮色（DARK）、晨光（LIGHT）、海雾（OCEAN），配色通过 state-backed getter 驱动整个 Compose 树与 MaterialTheme，状态栏/导航栏图标随亮色/深色自动切换；设置保存在 `SettingsStore.themeMode`，可在「曲库来源 → 玻璃配色」点击主题卡片实时切换，调试版也可用 `--es dev_theme light|ocean|dark`。亮色模式为暖纸底 + 赤陶橙 CTA + 白瓷玻璃；海雾为深海蓝绿底 + 青色强调；玻璃 dock/迷你播放器/按钮/滑杆/胶囊的表面色与阴影按主题分别调整。已用真实夸克 FLAC 在亮色与海雾下验证 `PLAYING`、同步歌词与控件渲染，无 Shader/RenderEffect/崩溃。按用户要求，背景只用纯色或轻微渐变：曲库 Hero 卡移除了 Tempo 图标水印，只留克制的 Hero 渐变；页面背景保持纯色，Now Playing 仍按既有需求使用模糊封面作为背景。
 - **v0.6.1 纯白配色（模拟器实测）**：按用户「用白色试试」的要求，晨光背景从暖纸色改为纯白 `#FFFFFF`，`InkSurface` 也改为白色、边框改为中性黑 10% `Hairline`、文字改为中性深色、Hero 渐变改为 `#FFF5EF → #FFFAF7 → #FFFFFF` 的极淡暖白；玻璃 dock/迷你播放器/pill 改为中性白表面（`#80FFFFFF` / `#F2FFFFFF`）。已在模拟器验证白底曲库、白瓷玻璃 Now Playing/悬浮迷你播放器与真实夸克 FLAC 播放、同步歌词正常，无 Shader/RenderEffect/崩溃；暮色与海雾不受影响。调试参数 `--es dev_theme light` 现在显示的就是纯白版本。
+- **v0.7.0 Apple Music 式重设计（模拟器实测）**：晨光配色改为白底 + 黑/中性灰 + 玫红 `#FA2B56` / `#FF375F`，`Warm=#000000`、`Muted=#6E6E73`、`Good=#34C759`、`Bad=#FF3B30`；所有标题/正文由衬线改为系统无衬线。新增 `CleanUi.kt`（`CleanSearchField` 浅灰分组填充搜索框、`CircleActionButton` 圆形操作按钮、`CleanBackBar` 极简返回栏）。夸克曲库重写为 Apple Music 式信息架构：固定大标题「资料库」+ 歌曲数副标题，右上角刷新与更多菜单（切换来源/更换文件夹/重新登录/退出）；搜索框无描边灰底；首页为大尺寸专辑封面 + 粗体标题/艺人 + 玫红圆形播放按钮，下面是「专辑」横向架与干净「歌曲」列表；专辑页为居中大封面 + 粗体标题 + 玫红艺人名 + 圆角播放按钮和简洁曲目行（序号、标题、艺人、FLAC，当前行浅粉底/玫红字）。正在播放改为所有主题下都保持深色模糊封面背景（白字、当前歌词白色加粗、其余压低透明度、白色玻璃圆形按钮/白色进度条/深色玻璃 dock），更接近 Apple Music 的沉浸式播放页。模拟器实测：白底资料库、专辑页、白玻璃迷你播放器（模糊 18dp + 高不透明度避免列表文字穿透）、沉浸式播放页与真实夸克 FLAC 播放/同步歌词全部正常，无 Shader/RenderEffect/崩溃。
 - **Keystore 加密实测**：输入测试用 Auth Key 与目标地址后，`shared_prefs/mcloud_secrets.xml` 中只有 IV+密文，搜索不到明文；重启 App 后可用同一 Keystore 密钥解密并自动重试。
 - **内嵌 tsnet 实测启动**：模拟器日志出现 `tsnet running state path .../files/tailnet/tailscaled.state`、`tsnet starting with hostname "mcloudmusic-android"`；使用故意无效的测试 key 时，控制面返回 `tailnet up: tsnet.Up: backend: invalid key: unable to validate API key`，App 正常显示错误且进程保持存活。
 - 模拟器验证中发现并修复了两个真实 Android 兼容问题：

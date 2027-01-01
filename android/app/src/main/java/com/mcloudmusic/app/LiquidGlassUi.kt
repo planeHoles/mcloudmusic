@@ -76,6 +76,7 @@ private fun BackdropEffectScope.lensIfSupported(
 internal fun Modifier.liquidGlassDock(
     backdrop: Backdrop,
     shape: Shape = RoundedCornerShape(30.dp),
+    forceDark: Boolean = false,
 ): Modifier = drawBackdrop(
     backdrop = backdrop,
     shape = { shape },
@@ -89,15 +90,16 @@ internal fun Modifier.liquidGlassDock(
         Shadow(
             radius = 26.dp,
             offset = DpOffset(0.dp, 9.dp),
-            color = Color.Black.copy(alpha = if (isLightTheme) 0.16f else 0.38f),
+            color = Color.Black.copy(alpha = if (isLightTheme && !forceDark) 0.16f else 0.38f),
         )
     },
     onDrawSurface = {
         drawRect(
             when {
-                isLightTheme -> Color(0x80FFFFFF)
+                isLightTheme && !forceDark -> Color(0x80FFFFFF)
+                forceDark -> Color(0x80121418)
                 isOceanTheme -> Color(0x52051A24)
-                else -> Color(0x4D171218)
+                else -> Color(0x73121418)
             },
         )
     },
@@ -112,7 +114,7 @@ internal fun Modifier.liquidGlassBar(
     shape = { shape },
     effects = {
         vibrancy()
-        blur(8f.dp.toPx())
+        blur(18f.dp.toPx())
         lensIfSupported(16.dp, 30.dp, dispersion = true)
     },
     highlight = { Highlight(width = 0.9f.dp, alpha = 0.88f) },
@@ -129,9 +131,9 @@ internal fun Modifier.liquidGlassBar(
     onDrawSurface = {
         drawRect(
             when {
-                isLightTheme -> Color(0xF2FFFFFF)
-                isOceanTheme -> Color(0xF2081A22)
-                else -> Color(0xF2121118)
+                isLightTheme -> Color(0xFAFFFFFF)
+                isOceanTheme -> Color(0xF5081A22)
+                else -> Color(0xF5121118)
             },
         )
     },
@@ -142,6 +144,7 @@ internal fun Modifier.liquidGlassPill(
     backdrop: Backdrop,
     shape: Shape = RoundedCornerShape(999.dp),
     surface: Color? = null,
+    forceDark: Boolean = false,
 ): Modifier = drawBackdrop(
     backdrop = backdrop,
     shape = { shape },
@@ -155,13 +158,14 @@ internal fun Modifier.liquidGlassPill(
         Shadow(
             radius = 12.dp,
             offset = DpOffset(0.dp, 4.dp),
-            color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.28f),
+            color = Color.Black.copy(alpha = if (isLightTheme && !forceDark) 0.14f else 0.28f),
         )
     },
     onDrawSurface = {
         drawRect(
             surface ?: when {
-                isLightTheme -> Color(0x99FFFFFF)
+                isLightTheme && !forceDark -> Color(0x99FFFFFF)
+                forceDark -> Color(0x8C121216)
                 isOceanTheme -> Color(0x8C08212B)
                 else -> Color.Black.copy(alpha = 0.18f)
             },
@@ -175,6 +179,7 @@ internal fun Modifier.liquidGlassOrb(
     surface: Color? = null,
     shape: Shape = CircleShape,
     dispersion: Boolean = true,
+    forceDark: Boolean = false,
 ): Modifier = drawBackdrop(
     backdrop = backdrop,
     shape = { shape },
@@ -188,11 +193,13 @@ internal fun Modifier.liquidGlassOrb(
         Shadow(
             radius = 14.dp,
             offset = DpOffset(0.dp, 5.dp),
-            color = Color.Black.copy(alpha = if (isLightTheme) 0.16f else 0.34f),
+            color = Color.Black.copy(alpha = if (isLightTheme && !forceDark) 0.16f else 0.34f),
         )
     },
     onDrawSurface = {
-        drawRect(surface ?: if (isLightTheme) Color.White.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.10f))
+        drawRect(
+            surface ?: if (isLightTheme && !forceDark) Color.White.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.10f),
+        )
     },
 )
 
@@ -200,6 +207,7 @@ internal fun Modifier.liquidGlassOrb(
 internal fun Modifier.liquidGlassTrack(
     backdrop: Backdrop,
     surface: Color? = null,
+    forceDark: Boolean = false,
 ): Modifier = drawBackdrop(
     backdrop = backdrop,
     shape = { RoundedCornerShape(999.dp) },
@@ -213,11 +221,13 @@ internal fun Modifier.liquidGlassTrack(
         Shadow(
             radius = 8.dp,
             offset = DpOffset(0.dp, 3.dp),
-            color = Color.Black.copy(alpha = if (isLightTheme) 0.12f else 0.25f),
+            color = Color.Black.copy(alpha = if (isLightTheme && !forceDark) 0.12f else 0.25f),
         )
     },
     onDrawSurface = {
-        drawRect(surface ?: if (isLightTheme) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.10f))
+        drawRect(
+            surface ?: if (isLightTheme && !forceDark) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.14f),
+        )
     },
 )
 
@@ -227,11 +237,12 @@ internal fun LiquidGlassIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     surface: Color? = null,
+    forceDark: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
         modifier = modifier
-            .liquidGlassOrb(backdrop = backdrop, surface = surface)
+            .liquidGlassOrb(backdrop = backdrop, surface = surface, forceDark = forceDark)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
