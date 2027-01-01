@@ -72,7 +72,8 @@ internal class ShazamRecognizer(private val http: OkHttpClient = QuarkRuntime.ht
             }
         } ?: return null
         return withContext(Dispatchers.Default) {
-            parseShazamResponse(text) ?: throw ShazamRecognizeException("识别结果解析失败")
+            // Shazam answers HTTP 200 with an empty/no-track body for "no match".
+            parseShazamResponse(text)
         }
     }
 

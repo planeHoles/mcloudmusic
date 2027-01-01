@@ -11,7 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Release](https://img.shields.io/github/v/release/planeHoles/mcloudmusic)](https://github.com/planeHoles/mcloudmusic/releases/latest)
-[![APK](https://img.shields.io/badge/APK-9.17%20MB-24292F?logo=android&logoColor=white)](https://github.com/planeHoles/mcloudmusic/releases/latest)
+[![APK](https://img.shields.io/badge/APK-9.19%20MB-24292F?logo=android&logoColor=white)](https://github.com/planeHoles/mcloudmusic/releases/latest)
 
 [主要功能](#主要功能) · [界面截图](#界面截图) · [快速开始](#快速开始) · [构建](#从源码构建) · [设计取舍](#为什么是-cloud-native) · [已知限制](#已知限制与免责声明)
 
@@ -62,12 +62,20 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
 - 进度拖动、播放/暂停/重播、横竖屏切换、下一个视频
 - **FFmpeg 音频软解兜底**：DTS / DTS-HD、AC3 / EAC3、TrueHD / MLP、AAC、ALAC、FLAC、MP3；平台硬解优先，遇到手机不支持的影片音轨时自动软解，解决这类 DTS/AC3 片源“有画面没声音”的问题
 
+### 听歌识曲
+
+- **长按桌面 QuarkMedia 图标 → 点「听歌识曲」**，直接打开识别页（Android 静态 App Shortcut）
+- 录制约 10 秒 16 kHz 单声道 PCM，在内存中生成 Shazam 音频指纹；**原始录音不落盘、不上传**，只向 Shazam 发送音频指纹
+- 识别结果展示专辑封面、歌名、艺人、专辑；支持「再听一首」，权限被拒时可前往系统设置授权
+- 基于开源的 [song-recognizer](https://github.com/knighthat/song-recognizer) 指纹与查询实现移植，无 API Key；调用 Shazam 未公开接口，可能随时变更
+- 支持语言/地区自动跟随系统，3 秒内重复请求自动节流
+
 ### 界面与体积
 
 - Apple 风格极简界面：大标题、内容优先封面、悬浮玻璃页签/迷你播放器、自动弹性的文件夹列表
 - 自研「圆角律动 · 暮色」自适应图标：炭黑暖底 + 琥珀柔光 + 7 根圆角声柱，含 monochrome 主题图标层
 - 暮色（默认，炭黑 + 琥珀橙）/ 晨光（纯白 + 玫红）两套主题
-- R8 代码压缩 + 资源压缩 Release 构建：完整功能 APK 约 **9.17 MB**（含四 ABI 的 FFmpeg 音频解码库；不含该库时约 3.2 MB）
+- R8 代码压缩 + 资源压缩 Release 构建：完整功能 APK 约 **9.19 MB**（含四 ABI 的 FFmpeg 音频解码库与听歌识曲；不含 FFmpeg 时约 3.2 MB）
 - 无广告、无统计 SDK、无第三方追踪
 
 ## 界面截图
@@ -117,6 +125,11 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
   </tr>
 </table>
 
+<p align="center">
+  <img src="docs/screenshots/09-recognize.jpg" width="280" alt="听歌识曲" /><br />
+  <sub><b>听歌识曲</b> · 长按桌面图标唤起，聆听约 10 秒后匹配正在播放的音乐</sub>
+</p>
+
 ## 快速开始
 
 ### 1. 安装
@@ -144,6 +157,7 @@ APK 使用 debug keystore 签名（便于个人侧载与覆盖升级）。如需
 
 - **音乐**：点歌曲开始播放，底部迷你播放器可进入「正在播放」；返回键会回到原来所在的文件夹/专辑
 - **视频**：点视频进入播放页；竖屏看详情/字幕/进度，点「横屏」全屏；按住画面 2× 快进，松开恢复
+- **听歌识曲**：长按桌面 QuarkMedia 图标，点「听歌识曲」；把手机靠近正在播放的音乐约 10 秒，等待识别结果
 
 ## 从源码构建
 
@@ -152,7 +166,7 @@ APK 使用 debug keystore 签名（便于个人侧载与覆盖升级）。如需
 ```bash
 cd android
 
-# 运行 JVM 单元测试（30 项）
+# 运行 JVM 单元测试（36 项）
 ./gradlew :app:testDebugUnitTest
 
 # Debug APK
@@ -167,7 +181,7 @@ cd android
 - Debug：`android/app/build/outputs/apk/debug/app-debug.apk`
 - Release：`android/app/build/outputs/apk/release/app-release.apk`
 
-当前版本：`v0.12.0` / `versionCode 23`。Release 体积 **9,168,926 字节（约 9.17 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
+当前版本：`v0.13.0` / `versionCode 24`。Release 体积 **9,188,026 字节（约 9.19 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
 
 ## 为什么是 Cloud-native
 
@@ -200,6 +214,11 @@ Jetpack Compose (Material 3 + Liquid Glass Backdrop)
        ├─ QuarkRenderersFactory：平台 MediaCodec 音频优先 + FFmpeg 音频软解兜底
        ├─ 独立视频 ExoPlayer + Compose 字幕叠加层
        └─ 前台 PlaybackService + MediaSession（音乐后台播放）
+
+RecognizerActivity（桌面长按「听歌识曲」快捷方式）
+  ├─ AudioRecord 16 kHz 单声道 PCM（内存录制 10 秒，不落盘）
+  ├─ SongSignature：FFT 峰值提取 + Shazam 指纹编码（移植自 song-recognizer）
+  └─ ShazamRecognizer：OkHttp 查询 amp.shazam.com + org.json 解析歌曲信息
 ```
 
 - 语言：Kotlin
@@ -212,10 +231,11 @@ Jetpack Compose (Material 3 + Liquid Glass Backdrop)
 
 ### 工程数据
 
-- Android JVM 单测：**30/30** 通过（`ModelsTest`、`QuarkModelsTest`、`LrcParserTest`、`VideoModelsTest`、`VideoSubtitleTest`、`QuarkRangeTest`、`LibraryFoldersTest`）
+- Android JVM 单测：**36/36** 通过（`ModelsTest`、`QuarkModelsTest`、`LrcParserTest`、`VideoModelsTest`、`VideoSubtitleTest`、`QuarkRangeTest`、`LibraryFoldersTest`、`SongRecognizerTest`）
+- 听歌识曲测试：`SongRecognizerTest` 6/6（含与上游一致的指纹长度/hash 基准、头部格式、静音无峰值、重采样音高、响应解析）；仪器/模拟器流程验证了长按快捷方式菜单、权限弹窗、聆听、识别请求与「没有听清」结果
 - Android 仪器测试：`FfmpegSupportTest`（FFmpeg 加载 + DTS/DTS-HD/AC3/EAC3/TrueHD/AAC/FLAC/MP3 格式支持）、`PlaybackServiceTest`（MediaSession + ExoPlayer + 循环 HTTP WAV）通过
 - 模拟器冷启动（`am start -W`，同 AVD）：debug v0.10.4 中位数 657 ms → release v0.11.0 中位数 **259 ms**（约 2.5×，仅代表模拟器冷启动指标）
-- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.17 MB**（加入四 ABI FFmpeg 音频软解后的完整功能 Release）
+- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.19 MB（9,188,026 字节，v0.13.0：FFmpeg 音频软解 + 听歌识曲）**
 
 ## 项目结构
 
@@ -223,7 +243,7 @@ Jetpack Compose (Material 3 + Liquid Glass Backdrop)
 .
 ├── android/                       Android 原生 App（主项目）
 │   ├── app/src/main/java/...      Kotlin 源码
-│   ├── app/src/test/...           JVM 单元测试（30 项）
+│   ├── app/src/test/...           JVM 单元测试（36 项）
 │   ├── app/src/androidTest/...    Android 仪器测试
 │   ├── app/proguard-rules.pro      Release R8 规则
 │   └── README.md                  Android 详细开发/验证记录
@@ -245,6 +265,7 @@ Jetpack Compose (Material 3 + Liquid Glass Backdrop)
 - **真实设备差异**：模拟器验证了真实夸克链接的播放、字幕、倍速、横屏、DTS/AC3 软解能力；不同厂商 ROM、网络和硬解能力可能影响体验。54 GB 的 4K HEVC 原片未在模拟器完整播放，仅解析原音轨并验证了设备端 FFmpeg 解码支持。
 - **本地占用**：媒体文件本体不下载；但会保存极小的目录索引 JSON、封面/海报/歌词缓存和本地设置，卸载或在设置里退出登录可清理。说“不占任何本地存储”指不占媒体文件空间，特此说明。
 - **视频功能范围**：视频仅在前台播放，无画中画/后台播放；多音轨默认由播放器自动选择，暂未提供手动音轨切换 UI（后续可以补）。画面目前不内置 HDR 色调映射，HDR 片源在部分设备上可能偏灰。
+- **听歌识曲**：依赖 Shazam 未公开接口，可能因官方调整、限流或网络环境而无法使用；模拟器录音环境没有外部音乐，只验证了「没有听清」流程，真实歌曲匹配需要真机在音乐播放时验证。
 - **遗留 Web/PWA**：根目录的 PWA/BFF 是早期实验版本，包含 Tailscale/Navidrome 历史实现，不作为本次 Android App 的功能承诺，构建 Android 不需要它。
 
 ## 参与贡献
@@ -259,14 +280,14 @@ Jetpack Compose (Material 3 + Liquid Glass Backdrop)
 
 - 本项目自有代码采用 **MIT License**，见 [LICENSE](LICENSE)。
 - 第三方组件、归属与许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [licenses/](licenses/)。
-- **重要**：Release APK 内置的 Jellyfin Media3 FFmpeg 音频解码库为 **GPL-3.0**（见 [licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt](licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt)）。因此分发包含该解码器的 APK 时，需要遵守 GPL-3.0（源码在本仓库及上游公开）；若不需要 DTS/AC3/TrueHD 软解，可移除 `org.jellyfin.media3:media3-ffmpeg-decoder` 依赖，APK 会回到约 3.2 MB。
+- **重要**：Release APK 内置的 Jellyfin Media3 FFmpeg 音频解码库为 **GPL-3.0**（见 [licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt](licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt)）；`SongSignature.kt` / `ShazamRecognizer.kt` 移植自 **song-recognizer（GPL-3.0-or-later）**（见 [licenses/SONG-RECOGNIZER-GPL-3.0.txt](licenses/SONG-RECOGNIZER-GPL-3.0.txt)）。因此分发包含这些组件的 APK 时需遵守 GPL-3.0；若不需要 DTS/AC3/TrueHD 软解，可移除 `org.jellyfin.media3:media3-ffmpeg-decoder` 依赖，APK 会回到约 3.2 MB。
 - 致敬与感谢：夸克网盘直连登录协议参考了 [Tingyu](https://github.com/halunhaku/tingyu)（MIT）；播放与 UI 建立在 AndroidX Media3、Jetpack Compose、Coil、OkHttp、ZXing、[AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) 和 [Jellyfin AndroidX Media](https://github.com/jellyfin/jellyfin-androidx-media) 之上。早期研究参考过 Tempo，但 Tempo 的代码与图标均已不再包含在本项目中。
 
 ---
 
 ## English
 
-**QuarkMedia** is a minimal, cloud-native Android music & video player that streams directly from your Quark Drive. Mobile data is cheap; phone storage is precious. Media files are never downloaded—only small metadata indexes and on-demand artwork/subtitle caches are kept locally. No NAS, no desktop server, no VPN. Just a clean Apple-inspired glass UI, multi-folder music and video libraries, synchronized lyrics, video subtitles, 0.5×–2× playback, press-and-hold 2× fast-forward, and DTS/AC3/TrueHD software audio fallback. Licensed MIT for original code; the bundled Jellyfin FFmpeg decoder is GPL-3.0.
+**QuarkMedia** is a minimal, cloud-native Android music & video player that streams directly from your Quark Drive. Mobile data is cheap; phone storage is precious. Media files are never downloaded—only small metadata indexes and on-demand artwork/subtitle caches are kept locally. No NAS, no desktop server, no VPN. Just a clean Apple-inspired glass UI, multi-folder music and video libraries, synchronized lyrics, video subtitles, 0.5×–2× playback, press-and-hold 2× fast-forward, and DTS/AC3/TrueHD software audio fallback. Long-press the app icon for **Shazam-powered song recognition**. Licensed MIT for original code; the bundled Jellyfin FFmpeg decoder is GPL-3.0 and the ported song-recognizer code is GPL-3.0-or-later.
 
 <div align="center">
   <sub>QuarkMedia · 把云盘当硬盘，把手机还给生活。</sub>

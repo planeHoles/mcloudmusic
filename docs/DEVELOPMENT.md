@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.12.0，versionCode 23，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.17 MB（9,168,926 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）。
+APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.13.0，versionCode 24，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.19 MB（9,188,026 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
 
 ### 8.3 模拟器实测
 
@@ -369,6 +369,15 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.12
   - 修复：新增 `QuarkRenderersFactory.kt`（继承 `DefaultRenderersFactory`；`super.buildAudioRenderers` 之后追加 `FfmpegAudioRenderer(eventHandler, eventListener, audioSink)`，平台硬解优先、FFmpeg 兜底；`FfmpegLibrary.isAvailable()` 失败可安全退化）；`PlaybackService` 与 `VideoScreens.VideoPlayerScreen` 的 `ExoPlayer.Builder` 都设置该工厂。
   - 依赖：`org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1`（Media3 FFmpeg 扩展，FFmpeg `Lavc60.3.100`，支持 dca/DTS/DTS-HD、ac3、eac3、truehd/mlp、aac、alac、flac、mp3；`libffmpegJNI.so` 四个 ABI 共约 5.9 MB）。新增 `licenses/JELLYFIN-MEDIA3-FFMPEG-GPL-3.0.txt` 与 `THIRD_PARTY_NOTICES.md` 条目（GPL-3.0；公开分发 APK 需遵守 GPL-3.0，个人侧载不受影响）。
   - 验证：新增仪器测试 `FfmpegSupportTest`：模拟器加载 `libffmpegJNI.so` 成功，`FfmpegAudioRenderer.supportsFormat` 对 DTS / DTS-HD / AC3 / EAC3 / TrueHD / AAC / FLAC / MP3 的格式支持均为 `FORMAT_HANDLED`，1/1 通过；原有 `PlaybackServiceTest`（MediaSession + ExoPlayer + 循环 WAV）1/1 通过；JVM 单测 30/30。Release APK 9,168,926 字节（约 9.17 MB），仍低于 10 MB；SHA-256 `949d534e237f2df2542eecb1b41fe318909c17f5e9e752f8f624d63bf78f3992`。应用名 QuarkMedia、图标为 v0.11.1；验证后 force-stop，无播放。54 GB 4K HEVC 原片未在模拟器完整播放（仅解析原文件音轨并验证设备端解码能力）。
+
+- **v0.13.0 听歌识曲（长按图标快捷方式）**：
+  - 用户要求增加听歌识曲功能，并通过长按 App 图标调用。实现为 Android 静态 App Shortcut：`res/xml/shortcuts.xml` + MainActivity `android.app.shortcuts` meta-data，target 为 `RecognizerActivity`，图标 `res/drawable/ic_shortcut_recognize.xml`；模拟器长按图标菜单出现「听歌识曲」。
+  - `RecognizerActivity` 独立入口，复用 `SettingsStore.themeMode` / `MCloudTheme`（原 private 改 internal）；`SongRecognizerScreen` 完成权限申请/拒绝说明/设置跳转/返回自动检测、10 秒 16 kHz 单声道 PCM 录音（AudioRecord，内存缓冲，不落盘）、实时波形与进度、识别中、结果卡（封面/歌名/艺人/专辑）、无匹配与错误重试。
+  - 识别实现：移植 `knighthat/song-recognizer`（KnightHat，GPL-3.0-or-later）的 `Signature.kt` 为 `SongSignature.kt`（FFT/峰值/四频段打包/CRC32/Base64；Base64 改 `java.util.Base64`）；`ShazamRecognizer.kt` 用现有 OkHttp + org.json 重写 Ktor 查询/解析，使用系统 locale/timezone，3 秒节流；404 或 200 无 `track` 返回 null。`SongRecognizerTest` 6 项（参考长度/hash、头部、静音、重采样、解析、无匹配）通过，JVM 合计 36/36。
+  - 初版把 HTTP 200 的无 `track` 响应当异常抛出导致 UI 显示「识别结果解析失败」；已改为返回 null 并重新构建 Release。隔离 Android 16 AVD（qmtest/emulator-5556）验证：聆听界面正常、录音进度推进、10 秒后向 Shazam 发起请求、静音麦克风得到「没有听清」并保持进程存活，无崩溃；长按菜单/权限弹窗/麦克风授权在模拟器验证。真实歌曲识别成功需真机播放音乐测试（模拟器无有效外部声音）。
+  - 许可：新增 `licenses/SONG-RECOGNIZER-GPL-3.0.txt` 与 THIRD_PARTY_NOTICES 条目；原 MIT 自有代码加上 GPL 组件后，公开分发 APK 需按 GPL 合规。README 已加入功能描述、暮色主题截图 `09-recognize.jpg`、限制说明与英文简介。
+  - 注意：本任务期间工作区同时存在另一组未提交的 ID3/内嵌封面改动（`Id3Tag.kt`、`QuarkEmbeddedAssets.kt`、`MusicTagTest.kt` 及若干修改）；为不干扰，本次功能提交与 Release 构建在独立 git worktree（基于 83dc537 + 本修复）进行，不包含也未修改那些文件。
+  - 最终 Release v0.13.0 / versionCode 24：9,188,026 字节，SHA-256 `bf2c2ab78143e45f4c1921e00296af0606731ff29789c2c0c8220513724b2663`。
 
 
 
