@@ -276,6 +276,16 @@ object QuarkAssets {
         }
     }
 
+    /** Drops per-file cached cover/lyrics after the file itself was deleted from the cloud. */
+    fun clearTrack(context: Context, fid: String) {
+        val normalized = fid.trim()
+        if (normalized.isEmpty()) return
+        runCatching { coverFileRaw(context, normalized).delete() }
+        runCatching { lyricFileRaw(context, normalized).delete() }
+        coverLocks.remove(normalized)
+        lyricLocks.remove(normalized)
+    }
+
     fun clear(context: Context) {
         coverDir(context).deleteRecursively()
         lyricDir(context).deleteRecursively()
@@ -360,7 +370,11 @@ object QuarkLibraryController {
         val folders = settings.musicFolders
         cancelAllScans()
         val states = folders.map { folder ->
-            val cached = if (cookie.isNotBlank()) QuarkIndexStore.load(context, folder.fid) else null
+            val cached = if (cookie.isNotBlank()) {
+                QuarkIndexStore.load(context, folder.fid)?.let {
+                    filterHiddenTracks(it, settings.hiddenMusicIds(folder.fid))
+                }
+            } else null
             QuarkFolderState(folder = folder, index = cached)
         }
         QuarkRuntime.cookie = cookie
@@ -428,6 +442,11 @@ object QuarkLibraryController {
         startScan(context, normalized, force = true)
     }
 
+    /**
+     * Removes a folder from this device's library list only: its cache index,
+     * persisted hidden entries and list entry are cleared. It never deletes
+     * any file from Quark Drive.
+     */
     fun removeFolder(fid: String) {
         val context = appContext ?: return
         val normalized = fid.trim()
@@ -435,6 +454,7 @@ object QuarkLibraryController {
         scanJobs.remove(normalized)?.cancel()
         val settings = SettingsStore(context)
         settings.musicFolders = settings.musicFolders.filterNot { it.fid == normalized }
+        settings.clearHiddenMusic(normalized)
         QuarkIndexStore.clearForFid(context, normalized)
         _state.update { current ->
             current.copy(folders = current.folders.filterNot { it.folder.fid == normalized })
@@ -453,12 +473,56 @@ object QuarkLibraryController {
         }
     }
 
+    /**
+     * Local bookkeeping used after a successful permanent cloud deletion:
+     * drops the track from the lists/cache and persists its hidden state for
+     * this imported folder. Never called as a standalone delete action.
+     */
+    private fun removeTrackFromList(folderFid: String, trackId: String) {
+        val context = appContext ?: return
+        val folder = folderFid.trim()
+        val normalized = trackId.trim()
+        if (folder.isEmpty() || normalized.isEmpty()) return
+        val settings = SettingsStore(context)
+        settings.hideMusic(folder, normalized)
+        val changedIndexes = ArrayList<QuarkIndex>()
+        _state.update { current ->
+            current.copy(
+                folders = current.folders.map { folderState ->
+                    if (folderState.folder.fid != folder) return@map folderState
+                    val index = folderState.index ?: return@map folderState
+                    if (index.tracks.none { it.id == normalized }) return@map folderState
+                    val filtered = index.copy(tracks = index.tracks.filterNot { it.id == normalized })
+                    changedIndexes += filtered
+                    folderState.copy(index = filtered)
+                },
+            )
+        }
+        changedIndexes.forEach { index ->
+            scope.launch { runCatching { QuarkIndexStore.save(context, index) } }
+        }
+    }
+
+    /** Permanently deletes a track file from Quark Drive, then removes it locally. */
+    suspend fun deleteTrackFromCloud(folderFid: String, trackId: String) {
+        val context = appContext ?: return
+        val folder = folderFid.trim()
+        val normalized = trackId.trim()
+        if (folder.isEmpty() || normalized.isEmpty()) return
+        val cookie = QuarkRuntime.cookie.ifBlank { _state.value.cookie }
+        if (cookie.isBlank()) throw QuarkAuthException("夸克网盘登录凭据已失效，请重新登录")
+        QuarkRuntime.client.deleteFile(cookie, normalized)
+        QuarkAssets.clearTrack(context, normalized)
+        removeTrackFromList(folder, normalized)
+    }
+
     fun logout() {
         val context = appContext ?: return
         cancelAllScans()
         val settings = SettingsStore(context)
         settings.quarkCookie = ""
         settings.musicFolders = emptyList()
+        settings.clearAllHiddenMusic()
         QuarkIndexStore.clear(context)
         QuarkAssets.clear(context)
         QuarkEmbeddedAssets.clear(context)
@@ -488,8 +552,9 @@ object QuarkLibraryController {
                             updateFolder(folder.fid) { it.copy(progress = progress) }
                         },
                     )
-                    QuarkIndexStore.save(context, index)
-                    updateFolder(folder.fid) { it.copy(index = index, scanning = false, error = null) }
+                    val filtered = filterHiddenTracks(index, SettingsStore(context).hiddenMusicIds(folder.fid))
+                    QuarkIndexStore.save(context, filtered)
+                    updateFolder(folder.fid) { it.copy(index = filtered, scanning = false, error = null) }
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -501,6 +566,9 @@ object QuarkLibraryController {
         }
         scanJobs[folderFid] = job
     }
+
+    private fun filterHiddenTracks(index: QuarkIndex, hidden: Set<String>): QuarkIndex =
+        if (hidden.isEmpty()) index else index.copy(tracks = index.tracks.filterNot { it.id in hidden })
 
     private fun updateFolder(fid: String, transform: (QuarkFolderState) -> QuarkFolderState) {
         _state.update { current ->

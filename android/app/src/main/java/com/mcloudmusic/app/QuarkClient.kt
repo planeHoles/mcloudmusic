@@ -498,6 +498,51 @@ class QuarkClient(
     }
 
     /**
+     * Permanently deletes a file from Quark Drive (`action_type = 2`, i.e. not
+     * a recycle-bin move). Used only after an explicit user confirmation.
+     */
+    suspend fun deleteFile(cookie: String, fid: String): Unit = withContext(Dispatchers.IO) {
+        val normalized = normalizeQuarkCookie(cookie)
+        if (normalized.isEmpty()) throw QuarkAuthException("夸克网盘登录凭据已失效，请重新登录")
+        val endpoints = listOf(
+            buildUrl(driveBase, "1/clouddrive/file/delete", listOf("pr" to "ucpro", "fr" to "pc")),
+            buildUrl(cdnBase, "1/clouddrive/file/delete", listOf("pr" to "ucpro", "fr" to "pc")),
+        )
+        var lastError: Exception? = null
+        var cookieHeader = normalized
+        for (endpoint in endpoints) {
+            try {
+                val payload = JSONObject()
+                    .put("action_type", 2)
+                    .put("filelist", org.json.JSONArray().put(fid))
+                    .put("exclude_fids", org.json.JSONArray())
+                    .toString()
+                val response = postApi(cookieHeader, endpoint, payload)
+                cookieHeader = response.cookie
+                val root = runCatching { JSONObject(response.body) }.getOrNull()
+                val status = root?.optInt("status", 200) ?: 200
+                val code = root?.optInt("code", 0) ?: 0
+                if (status in 200..299 && code == 0) {
+                    linkCache.remove(fid)
+                    return@withContext
+                }
+                val message = root?.optString("message").orEmpty().ifBlank { root?.optString("msg").orEmpty() }
+                lastError = QuarkException(
+                    message.ifBlank { "夸克网盘删除失败（status $status, code $code）" },
+                )
+            } catch (error: QuarkAuthException) {
+                throw error
+            } catch (error: QuarkRateLimitException) {
+                lastError = error
+            } catch (error: Exception) {
+                lastError = error
+            }
+        }
+        if (lastError is QuarkRateLimitException) throw lastError
+        throw QuarkException(lastError?.message ?: "夸克网盘删除失败", lastError)
+    }
+
+    /**
      * Fetches a small asset (cover image or `.lrc` text). Audio itself is
      * streamed by Media3 through [QuarkPlaybackFactory], not through this.
      */

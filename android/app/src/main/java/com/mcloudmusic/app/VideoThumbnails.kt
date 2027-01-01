@@ -57,4 +57,8 @@ object VideoThumbnails {
             File(context.filesDir, DIR_NAME).listFiles()?.forEach { it.delete() }
         }
     }
+
+    fun remove(context: Context, videoId: String) {
+        runCatching { fileFor(context, videoId).delete() }
+    }
 }

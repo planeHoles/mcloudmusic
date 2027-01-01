@@ -54,4 +54,13 @@ class QuarkRangeTest {
             QuarkRangePlanner.chunkLength(position = 0L, requestedRemaining = 1_500L, chunkBytes = 2_000L),
         )
     }
+
+    @Test
+    fun parsesTotalLengthFromContentRange() {
+        assertEquals(639001838L, parseContentRangeTotal("bytes 0-20971519/639001838"))
+        assertEquals(54112932982L, parseContentRangeTotal("bytes 20971520-41943039/54112932982"))
+        assertEquals(100L, parseContentRangeTotal("BYTES 0-9/100"))
+        org.junit.Assert.assertNull(parseContentRangeTotal("bytes 0-9/*"))
+        org.junit.Assert.assertNull(parseContentRangeTotal(null))
+    }
 }

@@ -29,3 +29,14 @@ internal object QuarkRangePlanner {
         return minOf(chunkBytes, requestedRemaining)
     }
 }
+
+/**
+ * Extracts the complete resource length from a bounded Range response,
+ * e.g. `bytes 0-20971519/639001838` -> 639001838.
+ */
+internal fun parseContentRangeTotal(value: String?): Long? {
+    val header = value?.trim().orEmpty()
+    if (header.isEmpty()) return null
+    val match = Regex("""bytes\s+\d+-\d+/(\d+)""", RegexOption.IGNORE_CASE).find(header) ?: return null
+    return match.groupValues[1].toLongOrNull()?.takeIf { it > 0L }
+}

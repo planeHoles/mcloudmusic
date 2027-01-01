@@ -49,6 +49,7 @@ private class QuarkDataSource(private val delegate: DataSource) : DataSource {
     private var remainingInRequest: Long = 0L
     private var remainingInChunk: Long = 0L
     private var chunkBytesRead: Long = 0L
+    private var resourceLength: Long = C.LENGTH_UNSET.toLong()
 
     override fun addTransferListener(transferListener: TransferListener) {
         delegate.addTransferListener(transferListener)
@@ -81,6 +82,7 @@ private class QuarkDataSource(private val delegate: DataSource) : DataSource {
         remainingInRequest = remaining
         remainingInChunk = 0L
         chunkBytesRead = 0L
+        resourceLength = C.LENGTH_UNSET.toLong()
         try {
             openChunk(forceRefresh = false, allowEof = false)
             opened = true
@@ -88,7 +90,18 @@ private class QuarkDataSource(private val delegate: DataSource) : DataSource {
             resetState()
             throw error
         }
-        return if (remaining == Long.MAX_VALUE) C.LENGTH_UNSET.toLong() else remaining
+        return if (remaining == Long.MAX_VALUE) {
+            // MP3 files without a Xing/VBRI duration header need the total
+            // resource length so Media3 can estimate duration from bitrate.
+            // A bounded response carries it in Content-Range: bytes a-b/total.
+            if (resourceLength > 0L && dataSpec.position in 0L..resourceLength) {
+                resourceLength - dataSpec.position
+            } else {
+                C.LENGTH_UNSET.toLong()
+            }
+        } else {
+            remaining
+        }
     }
 
     /**
@@ -112,6 +125,10 @@ private class QuarkDataSource(private val delegate: DataSource) : DataSource {
             val prepared = prepare(chunkSpec, cookie, fid, force)
             try {
                 delegate.open(prepared)
+                val contentRange = delegate.responseHeaders.entries
+                    .firstOrNull { it.key.equals("Content-Range", ignoreCase = true) }
+                    ?.value?.firstOrNull()
+                parseContentRangeTotal(contentRange)?.let { resourceLength = it }
                 remainingInChunk = chunkLength
                 chunkBytesRead = 0L
                 return

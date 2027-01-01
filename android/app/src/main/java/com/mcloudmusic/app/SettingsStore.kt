@@ -1,6 +1,7 @@
 package com.mcloudmusic.app
 
 import android.content.Context
+import org.json.JSONObject
 
 /** Quark-only client preferences. Credentials live encrypted in Keystore. */
 class SettingsStore(context: Context) {
@@ -71,6 +72,111 @@ class SettingsStore(context: Context) {
                 .apply()
         }
 
+    /** Swipe-to-delete overlay style: clear / shimmer / frost / drop. */
+    var deleteGlassStyle: String
+        get() = prefs.getString("delete_glass_style", "drop") ?: "drop"
+        set(value) {
+            prefs.edit().putString("delete_glass_style", value.trim().ifEmpty { "drop" }).apply()
+        }
+
+    /**
+     * Files hidden locally via "从列表移除" (never deleted from Quark Drive).
+     * Persisted per imported folder FID so a restart or cloud re-scan keeps
+     * them hidden, while removing and re-importing that folder restores them.
+     */
+    fun hiddenMusicIds(folderFid: String): Set<String> =
+        readHiddenIds(HIDDEN_MUSIC_KEY)[folderFid.trim()].orEmpty()
+
+    fun hideMusic(folderFid: String, trackId: String) {
+        val folder = folderFid.trim()
+        val track = trackId.trim()
+        if (folder.isEmpty() || track.isEmpty()) return
+        synchronized(hiddenLock) {
+            val map = readHiddenIds(HIDDEN_MUSIC_KEY).toMutableMap()
+            map[folder] = map[folder].orEmpty() + track
+            writeHiddenIds(HIDDEN_MUSIC_KEY, map)
+        }
+    }
+
+    fun clearHiddenMusic(folderFid: String) {
+        val folder = folderFid.trim()
+        if (folder.isEmpty()) return
+        synchronized(hiddenLock) {
+            val map = readHiddenIds(HIDDEN_MUSIC_KEY).toMutableMap()
+            if (map.remove(folder) != null) writeHiddenIds(HIDDEN_MUSIC_KEY, map)
+        }
+    }
+
+    fun clearAllHiddenMusic() {
+        synchronized(hiddenLock) {
+            prefs.edit().remove(HIDDEN_MUSIC_KEY).apply()
+        }
+    }
+
+    fun hiddenVideoIds(folderFid: String): Set<String> =
+        readHiddenIds(HIDDEN_VIDEO_KEY)[folderFid.trim()].orEmpty()
+
+    fun hideVideo(folderFid: String, videoId: String) {
+        val folder = folderFid.trim()
+        val video = videoId.trim()
+        if (folder.isEmpty() || video.isEmpty()) return
+        synchronized(hiddenLock) {
+            val map = readHiddenIds(HIDDEN_VIDEO_KEY).toMutableMap()
+            map[folder] = map[folder].orEmpty() + video
+            writeHiddenIds(HIDDEN_VIDEO_KEY, map)
+        }
+    }
+
+    fun clearHiddenVideo(folderFid: String) {
+        val folder = folderFid.trim()
+        if (folder.isEmpty()) return
+        synchronized(hiddenLock) {
+            val map = readHiddenIds(HIDDEN_VIDEO_KEY).toMutableMap()
+            if (map.remove(folder) != null) writeHiddenIds(HIDDEN_VIDEO_KEY, map)
+        }
+    }
+
+    fun clearAllHiddenVideos() {
+        synchronized(hiddenLock) {
+            prefs.edit().remove(HIDDEN_VIDEO_KEY).apply()
+        }
+    }
+
+    private fun readHiddenIds(key: String): Map<String, Set<String>> {
+        val raw = prefs.getString(key, null) ?: return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            val result = LinkedHashMap<String, Set<String>>()
+            val folderNames = root.keys()
+            while (folderNames.hasNext()) {
+                val folder = folderNames.next()
+                val ids = root.optJSONArray(folder) ?: continue
+                val set = LinkedHashSet<String>()
+                for (index in 0 until ids.length()) {
+                    val id = ids.optString(index).trim()
+                    if (id.isNotEmpty()) set.add(id)
+                }
+                if (set.isNotEmpty()) result[folder] = set
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun writeHiddenIds(key: String, value: Map<String, Set<String>>) {
+        if (value.isEmpty()) {
+            prefs.edit().remove(key).apply()
+            return
+        }
+        val root = JSONObject()
+        for ((folder, ids) in value) {
+            if (ids.isEmpty()) continue
+            val array = org.json.JSONArray()
+            ids.sorted().forEach { array.put(it) }
+            root.put(folder, array)
+        }
+        prefs.edit().putString(key, root.toString()).apply()
+    }
+
     private fun readFolders(listKey: String, legacyFidKey: String, legacyNameKey: String): List<LibraryFolder> {
         val stored = prefs.getString(listKey, null)
         if (stored != null) return decodeLibraryFolders(stored)
@@ -82,5 +188,8 @@ class SettingsStore(context: Context) {
 
     companion object {
         const val SECRET_QUARK_COOKIE = "quark_cookie_v1"
+        private const val HIDDEN_MUSIC_KEY = "hidden_music_by_folder_v1"
+        private const val HIDDEN_VIDEO_KEY = "hidden_video_by_folder_v1"
+        private val hiddenLock = Any()
     }
 }

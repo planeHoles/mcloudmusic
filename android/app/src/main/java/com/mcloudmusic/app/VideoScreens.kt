@@ -471,6 +471,11 @@ private fun VideoLibraryScreen(
         }
     }
     val glassBackdrop = rememberGlassBackdrop()
+    val swipeDelete = rememberSwipeDeleteState()
+    SwipeDeleteDialogHost(
+        state = swipeDelete,
+        onDelete = { QuarkVideoController.deleteVideoFromCloud(folder.folder.fid, it) },
+    )
     Box(modifier = Modifier.fillMaxSize().background(Ink)) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -546,7 +551,13 @@ private fun VideoLibraryScreen(
                         val row = rows[rowIndex]
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { video ->
-                                VideoCard(video = video, onClick = { onPlayVideo(video) }, modifier = Modifier.weight(1f))
+                                SwipeDeleteBox(
+                                    state = swipeDelete,
+                                    modifier = Modifier.weight(1f),
+                                    onTrigger = { swipeDelete.request(video.id, video.title) },
+                                ) {
+                                    VideoCard(video = video, onClick = { onPlayVideo(video) }, modifier = Modifier.fillMaxWidth())
+                                }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
@@ -572,6 +583,7 @@ private fun VideoLibraryScreen(
                 onSelected = onTabSelected,
             )
         }
+        SwipeDeleteOverlayHost(state = swipeDelete, backdrop = glassBackdrop)
     }
 }
 

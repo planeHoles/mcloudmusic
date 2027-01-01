@@ -396,7 +396,11 @@ object QuarkVideoController {
         val folders = settings.videoFolders
         cancelAllScans()
         val states = folders.map { folder ->
-            val cached = if (cookie.isNotBlank()) QuarkVideoIndexStore.load(context, folder.fid) else null
+            val cached = if (cookie.isNotBlank()) {
+                QuarkVideoIndexStore.load(context, folder.fid)?.let {
+                    filterHiddenVideos(it, settings.hiddenVideoIds(folder.fid))
+                }
+            } else null
             VideoFolderState(folder = folder, index = cached)
         }
         _state.value = QuarkVideoUiState(cookie = cookie, folders = states)
@@ -448,6 +452,11 @@ object QuarkVideoController {
         startScan(context, normalized, force = true)
     }
 
+    /**
+     * Removes a folder from this device's video library list only: its cache
+     * index, persisted hidden entries and list entry are cleared. It never
+     * deletes any file from Quark Drive.
+     */
     fun removeFolder(fid: String) {
         val context = appContext ?: return
         val normalized = fid.trim()
@@ -455,6 +464,7 @@ object QuarkVideoController {
         scanJobs.remove(normalized)?.cancel()
         val settings = SettingsStore(context)
         settings.videoFolders = settings.videoFolders.filterNot { it.fid == normalized }
+        settings.clearHiddenVideo(normalized)
         QuarkVideoIndexStore.clearForFid(context, normalized)
         _state.update { current ->
             current.copy(folders = current.folders.filterNot { it.folder.fid == normalized })
@@ -473,10 +483,54 @@ object QuarkVideoController {
         }
     }
 
+    /**
+     * Local bookkeeping used after a successful permanent cloud deletion:
+     * drops the video from the lists/cache and persists its hidden state for
+     * this imported folder. Never called as a standalone delete action.
+     */
+    private fun removeVideoFromList(folderFid: String, videoId: String) {
+        val context = appContext ?: return
+        val folder = folderFid.trim()
+        val normalized = videoId.trim()
+        if (folder.isEmpty() || normalized.isEmpty()) return
+        val settings = SettingsStore(context)
+        settings.hideVideo(folder, normalized)
+        val changedIndexes = ArrayList<VideoIndex>()
+        _state.update { current ->
+            current.copy(
+                folders = current.folders.map { folderState ->
+                    if (folderState.folder.fid != folder) return@map folderState
+                    val index = folderState.index ?: return@map folderState
+                    if (index.videos.none { it.id == normalized }) return@map folderState
+                    val filtered = index.copy(videos = index.videos.filterNot { it.id == normalized })
+                    changedIndexes += filtered
+                    folderState.copy(index = filtered)
+                },
+            )
+        }
+        changedIndexes.forEach { index ->
+            scope.launch { runCatching { QuarkVideoIndexStore.save(context, index) } }
+        }
+    }
+
+    /** Permanently deletes a video file from Quark Drive, then removes it locally. */
+    suspend fun deleteVideoFromCloud(folderFid: String, videoId: String) {
+        val context = appContext ?: return
+        val folder = folderFid.trim()
+        val normalized = videoId.trim()
+        if (folder.isEmpty() || normalized.isEmpty()) return
+        val cookie = QuarkRuntime.cookie.ifBlank { _state.value.cookie }
+        if (cookie.isBlank()) throw QuarkAuthException("夸克网盘登录凭据已失效，请重新登录")
+        QuarkRuntime.client.deleteFile(cookie, normalized)
+        VideoThumbnails.remove(context, normalized)
+        removeVideoFromList(folder, normalized)
+    }
+
     fun logout(context: Context) {
         cancelAllScans()
         val settings = SettingsStore(context)
         settings.videoFolders = emptyList()
+        settings.clearAllHiddenVideos()
         QuarkVideoIndexStore.clear(context)
         VideoThumbnails.clear(context)
         _state.value = QuarkVideoUiState()
@@ -502,8 +556,9 @@ object QuarkVideoController {
                             updateFolder(folder.fid) { it.copy(progress = progress) }
                         },
                     )
-                    QuarkVideoIndexStore.save(context, index)
-                    updateFolder(folder.fid) { it.copy(index = index, scanning = false, error = null) }
+                    val filtered = filterHiddenVideos(index, SettingsStore(context).hiddenVideoIds(folder.fid))
+                    QuarkVideoIndexStore.save(context, filtered)
+                    updateFolder(folder.fid) { it.copy(index = filtered, scanning = false, error = null) }
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -519,6 +574,9 @@ object QuarkVideoController {
         }
         scanJobs[folderFid] = job
     }
+
+    private fun filterHiddenVideos(index: VideoIndex, hidden: Set<String>): VideoIndex =
+        if (hidden.isEmpty()) index else index.copy(videos = index.videos.filterNot { it.id in hidden })
 
     private fun updateFolder(fid: String, transform: (VideoFolderState) -> VideoFolderState) {
         _state.update { current ->

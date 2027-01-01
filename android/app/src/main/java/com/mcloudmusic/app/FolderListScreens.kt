@@ -108,6 +108,7 @@ internal fun LibraryFoldersScreen(
     val glassBackdrop = rememberGlassBackdrop()
     var menuOpen by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<LibraryFolderCardData?>(null) }
+    var stylePickerOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     Box(modifier = Modifier.fillMaxSize().background(Ink)) {
         Scaffold(
@@ -160,6 +161,10 @@ internal fun LibraryFoldersScreen(
                                         },
                                     )
                                 }
+                                DropdownMenuItem(
+                                    text = { Text("删除动效…") },
+                                    onClick = { menuOpen = false; stylePickerOpen = true },
+                                )
                                 DropdownMenuItem(
                                     text = { Text("重新登录夸克…") },
                                     onClick = { menuOpen = false; onRelogin() },
@@ -292,6 +297,66 @@ internal fun LibraryFoldersScreen(
             dismissButton = {
                 TextButton(onClick = { pendingRemove = null }) {
                     Text("取消", color = Accent)
+                }
+            },
+        )
+    }
+    if (stylePickerOpen) {
+        AlertDialog(
+            onDismissRequest = { stylePickerOpen = false },
+            containerColor = InkSurface,
+            title = {
+                Text(
+                    "删除滑出效果",
+                    color = Warm,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SwipeGlassStyle.entries.forEach { style ->
+                        val selected = SwipeGlassStyleState == style
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) Accent.copy(alpha = 0.14f) else FieldFill,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) Accent.copy(alpha = 0.55f) else Hairline,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    SwipeGlassStyleState = style
+                                    SettingsStore(context).deleteGlassStyle = style.key
+                                    stylePickerOpen = false
+                                },
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    if (selected) "✓ ${style.label}" else style.label,
+                                    color = if (selected) Accent else Warm,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    style.description,
+                                    color = Muted,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { stylePickerOpen = false }) {
+                    Text("关闭", color = Accent)
                 }
             },
         )
