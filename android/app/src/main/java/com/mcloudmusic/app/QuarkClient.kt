@@ -9,6 +9,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
+import java.net.URLEncoder
+import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -114,6 +116,43 @@ internal fun mergeQuarkSetCookie(cookie: String, setCookies: List<String>): Stri
     return pairs.entries.joinToString("; ") { "${it.key}=${it.value}" }
 }
 
+/** Cookie container for the multi-hop Quark CAS login flow. */
+private class QuarkLoginJar {
+    private val values = LinkedHashMap<String, String>()
+
+    fun header(): String = values.entries.joinToString("; ") { "${it.key}=${it.value}" }
+
+    fun headerExcept(vararg excluded: String): String {
+        val skip = excluded.toSet()
+        return values.entries.filter { it.key !in skip }.joinToString("; ") { "${it.key}=${it.value}" }
+    }
+
+    fun has(name: String): Boolean = values.containsKey(name)
+
+    fun names(): List<String> = values.keys.toList()
+
+    fun mergeSetCookie(headers: List<String>) {
+        for (header in headers) {
+            val parts = header.split(';')
+            val first = parts.firstOrNull()?.trim().orEmpty()
+            val equals = first.indexOf('=')
+            if (equals <= 0) continue
+            val name = first.substring(0, equals).trim()
+            val value = first.substring(equals + 1).trim()
+            if (!QUARK_COOKIE_NAME.matches(name)) continue
+            var delete = value.isEmpty()
+            for (attribute in parts.drop(1)) {
+                val trimmed = attribute.trim()
+                if (trimmed.startsWith("Max-Age=", ignoreCase = true)) {
+                    val seconds = trimmed.substringAfter('=').trim().toLongOrNull()
+                    if (seconds != null && seconds <= 0L) delete = true
+                }
+            }
+            if (delete) values.remove(name) else values[name] = value
+        }
+    }
+}
+
 /**
  * Quark Drive API client adapted from Tingyu (MIT, halunhaku/tingyu).
  * The cloud-drive API is undocumented; the endpoint, headers, download
@@ -127,12 +166,183 @@ class QuarkClient(
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
     private val linkCache = ConcurrentHashMap<String, CachedLink>()
+    private val qrJars = ConcurrentHashMap<String, QuarkLoginJar>()
+    private val noRedirectHttp: OkHttpClient by lazy {
+        http.newBuilder().followRedirects(false).followSslRedirects(false).build()
+    }
 
     /** Invoked synchronously whenever Quark rotates `__puus` in a Set-Cookie. */
     @Volatile
     var onCookieRotated: ((String) -> Unit)? = null
 
     suspend fun validateCookie(cookie: String): Result<Unit> = validateCookieAndGetCookie(cookie).map { }
+
+    // ---- QR login (port of Tingyu's QuarkClient / QuarkQrLogin flow) --------
+
+    suspend fun startQrLogin(): Result<QuarkQrSession> = withContext(Dispatchers.IO) {
+        runCatching {
+            val endpoint = buildUrl(
+                UOP_BASE,
+                "getTokenForQrcodeLogin",
+                listOf(
+                    "client_id" to QR_CLIENT_ID,
+                    "v" to QR_CLIENT_VERSION,
+                    "request_id" to randomRequestId(),
+                    "uc_param_str" to "",
+                ),
+            )
+            val jar = QuarkLoginJar()
+            val response = doFollow(endpoint, jar)
+            val body = runCatching { JSONObject(response.body) }.getOrNull()
+                ?: throw QuarkException("二维码响应无法解析")
+            val status = body.optInt("status", 0)
+            val token = body.optJSONObject("data")?.optJSONObject("members")
+                ?.optString("token", "").orEmpty()
+            if (response.code != 200 || status != QR_STATUS_CONFIRMED || token.isEmpty()) {
+                val message = body.optString("message", "")
+                throw QuarkException("申请二维码失败（HTTP ${response.code}，status=$status $message）")
+            }
+            qrJars[token] = jar
+            val qrContent = "$SCAN_PAGE?token=${encodeQueryComponent(token)}&client_id=$QR_CLIENT_ID" +
+                "&ssb=weblogin&uc_param_str=&uc_biz_str=${encodeQueryComponent(QR_BUSINESS_PARAMS)}"
+            QuarkQrSession(token = token, qrContent = qrContent)
+        }
+    }
+
+    suspend fun pollQrLogin(token: String): QuarkQrPollResult = withContext(Dispatchers.IO) {
+        if (token.isBlank()) return@withContext QuarkQrPollResult.Error("登录会话已丢失，请刷新二维码")
+        try {
+            val jar = qrJars[token] ?: QuarkLoginJar()
+            val endpoint = buildUrl(
+                UOP_BASE,
+                "getServiceTicketByQrcodeToken",
+                listOf(
+                    "client_id" to QR_CLIENT_ID,
+                    "v" to QR_CLIENT_VERSION,
+                    "token" to token,
+                    "request_id" to randomRequestId(),
+                    "uc_param_str" to "",
+                ),
+            )
+            val response = doFollow(endpoint, jar)
+            val body = runCatching { JSONObject(response.body) }.getOrNull()
+            val status = body?.optInt("status", 0) ?: 0
+            val ticket = body?.optJSONObject("data")?.optJSONObject("members")
+                ?.optString("service_ticket", "").orEmpty()
+            when (status) {
+                QR_STATUS_CONFIRMED -> {
+                    if (ticket.isEmpty()) return@withContext QuarkQrPollResult.Error("已扫码但未拿到登录票据，请重试")
+                    val cookie = try {
+                        exchangeTicket(ticket, jar)
+                    } catch (error: Exception) {
+                        return@withContext QuarkQrPollResult.Error(error.message?.takeIf { it.isNotBlank() } ?: "换取登录凭证失败，请重试")
+                    }
+                    if (cookie.isEmpty()) {
+                        QuarkQrPollResult.Error("换取登录凭证失败，请重试")
+                    } else {
+                        qrJars.remove(token)
+                        notifyCookieRotated(cookie)
+                        QuarkQrPollResult.Confirmed(cookie = cookie)
+                    }
+                }
+                QR_STATUS_EXPIRED -> QuarkQrPollResult.Expired
+                QR_STATUS_FAILED -> QuarkQrPollResult.Error(
+                    body?.optString("message", "").orEmpty().ifBlank { "扫码登录失败，请重试" },
+                )
+                QR_STATUS_CANCELLED -> QuarkQrPollResult.Error("已在夸克 App 中取消登录")
+                else -> QuarkQrPollResult.Waiting
+            }
+        } catch (error: Throwable) {
+            QuarkQrPollResult.Error(error.message?.takeIf { it.isNotBlank() } ?: "查询扫码状态失败")
+        }
+    }
+
+    private fun exchangeTicket(ticket: String, jar: QuarkLoginJar): String {
+        val infoUrl = buildUrl(
+            PAN_BASE,
+            "account/info",
+            listOf("st" to ticket, "lw" to "scan", "fr" to "pc", "platform" to "pc"),
+        )
+        val info = doFollow(infoUrl, jar)
+        try {
+            doFollow(
+                buildUrl(PAN_BASE, ""),
+                jar,
+                mapOf(
+                    "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Upgrade-Insecure-Requests" to "1",
+                ),
+            )
+        } catch (_: Exception) {
+            // Cookie bootstrap is best-effort, as in Tingyu.
+        }
+        try {
+            val driveUrl = buildUrl(
+                driveBase,
+                "1/clouddrive/file/sort",
+                listOf(
+                    "pr" to "ucpro",
+                    "fr" to "pc",
+                    "pdir_fid" to "0",
+                    "_page" to "1",
+                    "_size" to "1",
+                    "_fetch_total" to "1",
+                ),
+            )
+            doFollow(driveUrl, jar, mapOf("Origin" to PAN_BASE, "Referer" to "$PAN_BASE/"))
+        } catch (_: Exception) {
+            // Best-effort bootstrap.
+        }
+        if (!jar.has("__pus")) {
+            val names = jar.names().joinToString(",").ifEmpty { "none" }
+            throw QuarkException("换取登录凭证失败：未收到 __pus（HTTP ${info.code}；cookies=$names）")
+        }
+        return jar.headerExcept("push_vurl", "logout_id")
+    }
+
+    private data class LoginResponse(val code: Int, val body: String)
+
+    private fun doFollow(
+        initialUrl: String,
+        jar: QuarkLoginJar,
+        extraHeaders: Map<String, String>? = null,
+    ): LoginResponse {
+        var current = initialUrl
+        for (hop in 0 until MAX_REDIRECT_HOPS) {
+            val builder = Request.Builder()
+                .url(current)
+                .header("User-Agent", QR_USER_AGENT)
+                .header("Accept", "application/json, text/plain, */*")
+                .header("Accept-Language", "zh-CN,zh;q=0.9")
+                .header("Referer", "$PAN_BASE/")
+            val cookie = jar.header()
+            if (cookie.isNotEmpty()) builder.header("Cookie", cookie)
+            extraHeaders?.forEach { (name, value) -> builder.header(name, value) }
+            val response = try {
+                noRedirectHttp.newCall(builder.build()).execute()
+            } catch (error: IOException) {
+                throw QuarkException("登录网络请求失败: ${error.message ?: "网络请求失败"}", error)
+            }
+            response.use { resp ->
+                jar.mergeSetCookie(resp.headers.values("Set-Cookie"))
+                val location = resp.header("Location")
+                val code = resp.code
+                if (code in 300..399 && !location.isNullOrBlank()) {
+                    current = current.toHttpUrlOrNull()?.resolve(location)?.toString()
+                        ?: throw QuarkException("登录跳转地址无效")
+                } else {
+                    return LoginResponse(code, resp.body?.string().orEmpty())
+                }
+            }
+        }
+        throw QuarkException("登录跳转次数过多，请重试")
+    }
+
+    private fun encodeQueryComponent(value: String): String = try {
+        URLEncoder.encode(value, "UTF-8")
+    } catch (_: Exception) {
+        value
+    }
 
     /**
      * Validates a cookie and returns the effective cookie after any Set-Cookie
@@ -441,6 +651,32 @@ class QuarkClient(
     private class RetryableRateLimit : Exception()
 
     companion object {
+        private const val UOP_BASE = "https://uop.quark.cn/cas/ajax"
+        private const val PAN_BASE = "https://pan.quark.cn"
+        private const val SCAN_PAGE = "https://su.quark.cn/4_eMHBJ"
+        private const val QR_CLIENT_ID = "532"
+        private const val QR_CLIENT_VERSION = "1.2"
+        private const val QR_BUSINESS_PARAMS = "S:custom|OPT:SAREA@0|OPT:IMMERSIVE@1|OPT:BACK_BTN_STYLE@0"
+        private const val QR_STATUS_CONFIRMED = 2000000
+        private const val QR_STATUS_WAITING = 50004001
+        private const val QR_STATUS_EXPIRED = 50004002
+        private const val QR_STATUS_FAILED = 50004003
+        private const val QR_STATUS_CANCELLED = 50004004
+        private const val MAX_REDIRECT_HOPS = 6
+        private const val HEX_CHARS = "0123456789abcdef"
+
+        private fun randomRequestId(): String {
+            val bytes = ByteArray(16)
+            SecureRandom().nextBytes(bytes)
+            val out = StringBuilder(32)
+            for (byte in bytes) {
+                val value = byte.toInt() and 0xFF
+                out.append(HEX_CHARS[value shr 4])
+                out.append(HEX_CHARS[value and 0x0F])
+            }
+            return out.toString()
+        }
+
         const val DEFAULT_DRIVE_BASE = "https://drive-pc.quark.cn"
         const val DEFAULT_CDN_BASE = "https://drive.quark.cn"
         const val DEFAULT_PAGE_SIZE = 100
@@ -449,6 +685,9 @@ class QuarkClient(
         const val USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "quark-cloud-drive/3.23.0 Chrome/112.0.5615.165 Electron/23.3.13 Safari/537.36 Channel/pckk_other_ch"
+        const val QR_USER_AGENT =
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/139.0.0.0 Safari/537.36"
         const val REFERER = "https://pan.quark.cn/"
         const val ORIGIN = "https://pan.quark.cn"
         const val ACCEPT = "application/json, text/plain, */*"

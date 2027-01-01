@@ -11,8 +11,8 @@ import androidx.media3.session.MediaSessionService
 /**
  * Foreground media session service. Media3 owns the notification, audio focus,
  * lock-screen controls, and keeps playback alive while the Activity is in the
- * background. Audio URLs point at the loopback proxy owned by the embedded
- * tsnet node, so no system VPN is involved.
+ * background. Quark audio is streamed directly through QuarkPlaybackFactory;
+ * no Mac mini, Tailscale or system VPN is involved.
  */
 class PlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null

@@ -13,12 +13,11 @@ import java.io.IOException
 /**
  * Media3 DataSource factory for both library modes.
  *
- * Normal http(s) URLs (Navidrome via the BFF) pass through untouched. A
- * `quark:///<fid>` URL is resolved lazily on the ExoPlayer loader thread only
+ * A `quark:///<fid>` URL is resolved lazily on the ExoPlayer loader thread only
  * when that track is actually opened, so a 1,000-song queue costs zero Quark
  * link requests until songs are near playback. Cookie/Referer/UA headers are
  * attached to that request only; they are never default headers on the shared
- * client and never reach Navidrome, Coil or LRCLIB.
+ * client and never reach images or LRCLIB.
  */
 @OptIn(UnstableApi::class)
 class QuarkPlaybackFactory : DataSource.Factory {

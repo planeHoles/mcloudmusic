@@ -61,8 +61,8 @@ private fun ArtworkFallback(modifier: Modifier, shape: RoundedCornerShape) {
 }
 
 /**
- * Renders either a normal remote artwork URL (Navidrome via BFF) or a
- * `quark-cover://<fid>` reference whose bytes are fetched with Quark headers
+ * Renders either a normal remote artwork URL or a `quark-cover://<fid>`
+ * reference whose bytes are fetched with Quark headers
  * and cached under filesDir. Only visible artwork triggers a download.
  */
 @Composable

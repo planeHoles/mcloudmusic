@@ -67,12 +67,7 @@ object LrcParser {
 object LyricsRepository {
     private const val LRCLIB_USER_AGENT = "mcloudmusic/0.4.0 (https://github.com/planeHoles/mcloudmusic)"
 
-    suspend fun load(snapshot: PlayerSnapshot, baseUrl: String, context: Context): LyricsData {
-        if (snapshot.source != SOURCE_QUARK) {
-            val id = snapshot.mediaId ?: return emptyLyrics()
-            if (baseUrl.isBlank()) return emptyLyrics()
-            return MCloudApi.lyrics(baseUrl, id)
-        }
+    suspend fun load(snapshot: PlayerSnapshot, context: Context): LyricsData {
         val local = if (!snapshot.lyricsFid.isNullOrBlank()) {
             QuarkAssets.lyrics(context, snapshot.lyricsFid)
         } else null

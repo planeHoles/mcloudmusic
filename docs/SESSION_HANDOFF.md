@@ -6,8 +6,8 @@
 
 - 工作目录：`mcloudmusic/`
 - 私有仓库：`planeHoles/mcloudmusic`（private，`main`）
-- 当前版本：`v0.7.0`（Android 双来源；Liquid Glass 界面；Apple Music 式大标题/无衬线/玫红强调色/沉浸深色正在播放；暮色/纯白晨光/海雾三套配色；具体提交见 `git log`）
-- APK 产物（不入 Git）：`artifacts/android/mcloudmusic-debug-0.7.0.apk`（约 63 MB）
+- 当前版本：`v0.8.0`（Android **仅夸克网盘直连**；完整 QR/夸克 App、短信 WebView、Cookie 登录；Tailscale/tsnet/Navidrome 路径已从 Android 删除；Liquid Glass + Apple Music 风格界面；具体提交见 `git log`）
+- APK 产物（不入 Git）：`artifacts/android/mcloudmusic-debug-0.8.0.apk`（约 22.7 MB，无 libgojni.so）
 
 ## 2. 已完成
 
@@ -33,6 +33,7 @@
   - v0.6.0 多主题：新增 `AppThemeMode { DARK(暮色), LIGHT(晨光), OCEAN(海雾) }`，在「曲库来源 → 玻璃配色」可实时切换；亮色为暖纸底 + 赤陶橙 + 白瓷玻璃，海雾为深海蓝绿 + 青色玻璃；同步系统栏图标明暗、玻璃表面/阴影按主题调校。按用户要求背景只用纯色或轻微渐变，移除曲库 Hero 卡 Tempo 图标水印；Now Playing 仍用模糊封面背景。模拟器验证三套主题与真实播放/歌词正常。
   - v0.6.1 纯白晨光：按用户要求将亮色背景从暖纸色改为纯白 `#FFFFFF`，卡片白色 + 中性灰细边框，玻璃表面改为中性白，Hero 仅保留极淡暖白渐变；模拟器真实夸克 FLAC 播放与歌词、迷你播放器、Now Playing 白瓷玻璃回归通过。
   - v0.7.0 Apple Music 式重设计：纯白 + 黑/灰 + 玫红 `#FA2B56`；全 UI 无衬线；夸克曲库大标题「资料库」+ 圆形操作按钮 + iOS 式浅灰搜索框 + 内容优先大封面与玫红圆形播放按钮 + 专辑架/干净歌曲行；专辑页居中大封面/粗体标题/玫红艺人名；正在播放所有主题固定深色沉浸封面背景 + 白色无衬线大号歌词 + 白玻璃圆钮/进度条；迷你播放器模糊 18dp + 高不透明度。模拟器真实播放/歌词/玻璃渲染通过。
+  - v0.8.0 夸克-only 与完整登录：移植 Tingyu QR 登录（真实 token 二维码、2s 轮询、service ticket 换票、手动跟随重定向并合并 Set-Cookie、确认 `__pus`）、夸克 App 一键确认跳转与相册保存二维码；短信登录换成 Tingyu 的桌面 UA WebView（响应式视口 JS、intent fallback 改写、清除 Cookie、多域 Cookie 自动探测/校验）；保留 Cookie 粘贴校验。登录页改为 Apple 风格分段控件（夸克 App 登录 / 短信登录 / Cookie）。删除 Android 端 `tailnet` Go 模块/AAR、Auth Key、MCloudApi、私有曲库与来源切换；APK 降至约 22.7 MB。模拟器验证真实二维码生成并解码为 `su.quark.cn/4_eMHBJ`（client_id 532、32 位 token）、二维码保存到相册成功、短信页渲染正常、Cookie 表单正常、有效 Cookie 注入后进入文件夹选择器→扫描 `/music` 1835 首→资料库。真实扫码确认/真实短信验证码/一键跳转需真机用户操作，未在模拟器完成。
 
 ## 3. 当前未解决问题
 
@@ -75,7 +76,7 @@ cd mcloudmusic/android
 
 # 真实 BFF/真实 FLAC 的 debug harness
 adb reverse tcp:4580 tcp:4580
-adb install -r ../artifacts/android/mcloudmusic-debug-0.7.0.apk
+adb install -r ../artifacts/android/mcloudmusic-debug-0.8.0.apk
 adb shell am start -n com.mcloudmusic.app/.MainActivity --ez dev_local_bff true
 ```
 

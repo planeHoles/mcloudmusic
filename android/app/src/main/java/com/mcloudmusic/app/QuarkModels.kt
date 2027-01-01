@@ -57,6 +57,20 @@ data class QuarkScanProgress(
         get() = if (foldersQueued <= 0) 0f else (foldersScanned.toFloat() / foldersQueued.toFloat()).coerceIn(0f, 0.96f)
 }
 
+/** A real Quark QR login session: opaque polling token + content to encode. */
+data class QuarkQrSession(
+    val token: String,
+    val qrContent: String,
+)
+
+/** Result of one poll against a QR login session. */
+sealed interface QuarkQrPollResult {
+    data object Waiting : QuarkQrPollResult
+    data class Confirmed(val cookie: String) : QuarkQrPollResult
+    data object Expired : QuarkQrPollResult
+    data class Error(val message: String) : QuarkQrPollResult
+}
+
 open class QuarkException(message: String, cause: Throwable? = null) : Exception(message, cause)
 class QuarkAuthException(message: String = "夸克网盘登录凭据已失效，请重新登录") : QuarkException(message)
 class QuarkRateLimitException(message: String = "夸克网盘请求过于频繁，请稍候再试") : QuarkException(message)

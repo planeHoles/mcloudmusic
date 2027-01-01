@@ -15,6 +15,13 @@ powered by Backdrop from AndroidLiquidGlass:
   source is copied into this repository.
 - License text: [`licenses/ANDROID_LIQUID_GLASS-APACHE-2.0.txt`](licenses/ANDROID_LIQUID_GLASS-APACHE-2.0.txt)
 
+## ZXing
+
+- Project: <https://github.com/zxing/zxing>
+- Artifact: `com.google.zxing:core:3.5.3`
+- License: Apache License 2.0 (same license text as above)
+- Used for generating the Quark login QR code bitmap in `QuarkScreens.kt`.
+
 ## Tempo
 
 The Android launcher icon and in-app brand mark are copied from Tempo:

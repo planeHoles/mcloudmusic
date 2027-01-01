@@ -1,12 +1,14 @@
 package com.mcloudmusic.app
 
-import android.annotation.SuppressLint
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.os.Build
+import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,9 +49,11 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -84,6 +88,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -101,25 +108,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private const val QUARK_LOGIN_URL =
-    "https://uop.quark.cn/cas/custom/login?custom_login_type=mobile&client_id=532&display=pc"
-
-private val QUARK_COOKIE_ORIGINS = listOf(
-    "https://pan.quark.cn",
-    "https://drive.quark.cn",
-    "https://drive-pc.quark.cn",
-    "https://passport.quark.cn",
-    "https://uop.quark.cn",
-)
-
 @Composable
 internal fun QuarkRoot(
-    baseUrl: String,
     playerState: PlayerSnapshot,
     onPlay: (List<Song>, Int) -> Unit,
     onTogglePlay: () -> Unit,
     onOpenNowPlaying: () -> Unit,
-    onOpenSourcePicker: () -> Unit,
 ) {
     val state by QuarkLibraryController.state.collectAsState()
     var showLogin by remember { mutableStateOf(false) }
@@ -160,7 +154,6 @@ internal fun QuarkRoot(
             onRetry = { QuarkLibraryController.refresh() },
             onChangeFolder = { picking = true },
             onRelogin = { showLogin = true },
-            onOpenSourcePicker = onOpenSourcePicker,
         )
         return
     }
@@ -180,7 +173,6 @@ internal fun QuarkRoot(
     }
 
     QuarkLibraryScreen(
-        baseUrl = baseUrl,
         state = state,
         index = index,
         albums = albums,
@@ -192,207 +184,8 @@ internal fun QuarkRoot(
         onRefresh = { QuarkLibraryController.refresh() },
         onChangeFolder = { picking = true },
         onRelogin = { showLogin = true },
-        onOpenSourcePicker = onOpenSourcePicker,
         onLogout = { QuarkLibraryController.logout() },
     )
-}
-
-@Composable
-internal fun SourcePickerScreen(
-    current: String,
-    onSelect: (String) -> Unit,
-    theme: AppThemeMode,
-    onTheme: (AppThemeMode) -> Unit,
-    onBack: () -> Unit,
-) {
-    BackHandler(onBack = onBack)
-    Scaffold(
-        containerColor = Ink,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        topBar = { MCloudTopBar("曲库来源", true, onBack = onBack) },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("SOURCES", color = Accent, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
-                    Text("你的音乐在哪里？", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 31.sp, lineHeight = 38.sp)
-                    Text("两套曲库可以随时切换：一边是 Mac mini 上的私有 Navidrome，一边是夸克网盘本身。", color = Muted, fontSize = 13.sp, lineHeight = 21.sp)
-                }
-            }
-            item {
-                SourceOptionCard(
-                    eyebrow = "CLOUD DRIVE · DIRECT",
-                    title = "夸克网盘 · 直连",
-                    description = "不用经过 Mac mini。App 登录夸克，读取你选的文件夹，FLAC 音频经夸克直链流式播放。",
-                    bullets = listOf(
-                        "网页登录 / Cookie，Cookie 用 Android Keystore AES-256-GCM 加密",
-                        "目录分页取全 + 搜索，本地索引缓存，重开秒进曲库",
-                        "专辑目录里的 cover.jpg 和同名 .lrc 直接成为封面与同步歌词",
-                        "播放直链过期自动刷新；封面、歌词按需下载并缓存",
-                    ),
-                    active = current == SOURCE_QUARK,
-                    accent = Accent,
-                    onClick = { onSelect(SOURCE_QUARK) },
-                )
-            }
-            item {
-                SourceOptionCard(
-                    eyebrow = "PRIVATE LIBRARY · TAILNET",
-                    title = "私有曲库 · 内嵌 Tailscale",
-                    description = "保留原有的唱片室编辑风格，经内嵌 tsnet 访问 Mac mini 上的 Navidrome；无需系统 VPN App。",
-                    bullets = listOf(
-                        "连接 Mac mini 上的真实 Navidrome 曲库",
-                        "继续使用专辑详情、同步歌词与搜索",
-                        "需要 Tailscale Auth Key 与 Mac mini 地址",
-                    ),
-                    active = current == SOURCE_NAVIDROME,
-                    accent = Good,
-                    onClick = { onSelect(SOURCE_NAVIDROME) },
-                )
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("APPEARANCE", color = Accent, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
-                    Text("玻璃配色", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 28.sp, lineHeight = 34.sp)
-                    Text(
-                        "暮色是暖琥珀与深墨；晨光以纯白为底、玫红为强调色，让玻璃像磨砂白瓷；海雾用深海蓝绿托出青色折射。点一下即可实时切换。",
-                        color = Muted,
-                        fontSize = 11.sp,
-                        lineHeight = 18.sp,
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AppThemeMode.entries.forEach { mode ->
-                            ThemeChip(mode = mode, selected = theme == mode, onClick = { onTheme(mode) }, modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-            item {
-                Text(
-                    "切换来源不会删除另一边的登录、索引或缓存；正在播放的队列也不会被打断。",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    lineHeight = 18.sp,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThemeChip(mode: AppThemeMode, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val previewBg = when (mode) {
-        AppThemeMode.DARK -> Color(0xFF0A0A0C)
-        AppThemeMode.LIGHT -> Color(0xFFFFFFFF)
-        AppThemeMode.OCEAN -> Color(0xFF061820)
-    }
-    val previewSurface = when (mode) {
-        AppThemeMode.DARK -> Color(0xFF2C2528)
-        AppThemeMode.LIGHT -> Color(0xFFF1F1F1)
-        AppThemeMode.OCEAN -> Color(0xFF123B46)
-    }
-    val previewAccent = when (mode) {
-        AppThemeMode.DARK -> Color(0xFFF2A65A)
-        AppThemeMode.LIGHT -> Color(0xFFFA2B56)
-        AppThemeMode.OCEAN -> Color(0xFF63D8D0)
-    }
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = InkSurface,
-        border = BorderStroke(1.dp, if (selected) Accent.copy(alpha = 0.75f) else Hairline),
-        modifier = modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick),
-    ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Brush.linearGradient(listOf(previewBg, previewSurface)))
-                    .border(1.dp, Hairline, RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.width(24.dp).height(8.dp).clip(RoundedCornerShape(999.dp)).background(previewAccent))
-                    Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(previewAccent.copy(alpha = 0.72f)))
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (selected) {
-                    Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(Accent))
-                }
-                Text(mode.label, color = if (selected) Accent else Warm, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SourceOptionCard(
-    eyebrow: String,
-    title: String,
-    description: String,
-    bullets: List<String>,
-    active: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = InkSurface,
-        border = BorderStroke(1.dp, if (active) accent.copy(alpha = 0.65f) else Hairline),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).clickable(onClick = onClick),
-    ) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(eyebrow, color = accent, fontSize = 9.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (active) {
-                    Surface(shape = RoundedCornerShape(999.dp), color = accent.copy(alpha = 0.14f)) {
-                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("当前使用", color = accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-            Text(title, color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 26.sp, lineHeight = 32.sp)
-            Text(description, color = Muted, fontSize = 12.sp, lineHeight = 20.sp)
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                for (bullet in bullets) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 7.dp)
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(accent.copy(alpha = 0.9f)),
-                        )
-                        Spacer(Modifier.width(9.dp))
-                        Text(bullet, color = Warm.copy(alpha = 0.76f), fontSize = 11.sp, lineHeight = 18.sp)
-                    }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (active) "当前来源" else "切换到此来源", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    if (active) Icons.Rounded.CheckCircle else Icons.Rounded.SwapHoriz,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-    }
 }
 
 @Composable
@@ -402,13 +195,299 @@ private fun QuarkLoginScreen(
     onLoggedIn: (String) -> Unit,
 ) {
     BackHandler(enabled = canGoBack, onBack = onBack)
-    var tab by remember { mutableStateOf(0) }
+    var method by remember { mutableIntStateOf(0) }
+    Column(modifier = Modifier.fillMaxSize().background(Ink)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (canGoBack) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Warm)
+                }
+            } else {
+                Spacer(Modifier.width(44.dp))
+            }
+            Text(
+                "登录夸克网盘",
+                color = Warm,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(44.dp))
+        }
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "连接夸克网盘",
+                color = Warm,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "扫码、短信或 Cookie 登录。二维码由夸克登录接口实时生成，音乐直接从网盘流式播放。",
+                color = Muted,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+            Spacer(Modifier.height(14.dp))
+            SegmentedTabs(
+                tabs = listOf("夸克 App 登录", "短信登录", "Cookie"),
+                selectedIndex = method,
+                onSelected = { method = it },
+            )
+            Spacer(Modifier.height(12.dp))
+            Box(modifier = Modifier.fillMaxWidth().weight(1f).navigationBarsPadding()) {
+                when (method) {
+                    0 -> QuarkAppLogin(onLoggedIn = onLoggedIn)
+                    1 -> QuarkSmsLogin(onLoggedIn = onLoggedIn)
+                    else -> QuarkCookieLogin(onLoggedIn = onLoggedIn)
+                }
+            }
+        }
+    }
+}
+
+private sealed interface QrLoginStatus {
+    data object Waiting : QrLoginStatus
+    data object Confirmed : QrLoginStatus
+    data object Expired : QrLoginStatus
+    data class Error(val message: String) : QrLoginStatus
+}
+
+@Composable
+private fun QuarkAppLogin(onLoggedIn: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var starting by remember { mutableStateOf(true) }
+    var session by remember { mutableStateOf<QuarkQrSession?>(null) }
+    var startError by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<QrLoginStatus>(QrLoginStatus.Waiting) }
+    var saving by remember { mutableStateOf(false) }
+    var saveNotice by remember { mutableStateOf<String?>(null) }
+    var saveNoticeError by remember { mutableStateOf(false) }
+    var openError by remember { mutableStateOf<String?>(null) }
+    val quarkPackage = remember { runCatching { findInstalledQuarkPackage(context) }.getOrNull() }
+
+    LaunchedEffect(refreshKey) {
+        starting = true
+        session = null
+        startError = null
+        status = QrLoginStatus.Waiting
+        saveNotice = null
+        saveNoticeError = false
+        openError = null
+        val result = withContext(Dispatchers.IO) { QuarkRuntime.client.startQrLogin() }
+        result.onSuccess { session = it }.onFailure {
+            startError = it.message?.takeIf { message -> message.isNotBlank() } ?: "无法获取登录二维码"
+        }
+        starting = false
+    }
+
+    LaunchedEffect(session?.token) {
+        val token = session?.token ?: return@LaunchedEffect
+        while (isActive) {
+            val result = withContext(Dispatchers.IO) { QuarkRuntime.client.pollQrLogin(token) }
+            when (result) {
+                QuarkQrPollResult.Waiting -> {
+                    status = QrLoginStatus.Waiting
+                    delay(2_000L)
+                }
+                QuarkQrPollResult.Expired -> {
+                    status = QrLoginStatus.Expired
+                    break
+                }
+                is QuarkQrPollResult.Confirmed -> {
+                    status = QrLoginStatus.Confirmed
+                    onLoggedIn(result.cookie)
+                    break
+                }
+                is QuarkQrPollResult.Error -> {
+                    status = QrLoginStatus.Error(result.message)
+                    break
+                }
+            }
+        }
+    }
+
+    val qrSize = 220.dp
+    val qrPx = with(LocalDensity.current) { qrSize.roundToPx() }
+    val qrImage = remember(session?.qrContent, qrPx) {
+        session?.qrContent?.let { content -> generateQuarkQrBitmap(content, qrPx)?.asImageBitmap() }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val error = startError
+        when {
+            starting -> {
+                Spacer(Modifier.height(36.dp))
+                CircularProgressIndicator(color = Accent, strokeWidth = 2.dp)
+                Spacer(Modifier.height(14.dp))
+                Text("正在获取登录二维码…", color = Muted, fontSize = 14.sp)
+            }
+            error != null -> {
+                Spacer(Modifier.height(28.dp))
+                Text("获取二维码失败", color = Warm, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Text(error, color = Bad, fontSize = 13.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = { refreshKey++ },
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
+                ) { Text("重试", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+            }
+            else -> {
+                if (quarkPackage != null) {
+                    Button(
+                        onClick = {
+                            val content = session?.qrContent ?: return@Button
+                            openError = null
+                            val opened = openQuarkAppLogin(context, content, quarkPackage)
+                            if (!opened) openError = "未能打开夸克 App，请使用下方二维码扫码登录"
+                        },
+                        enabled = session != null && status !is QrLoginStatus.Confirmed,
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
+                    ) {
+                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("打开夸克 App 确认登录", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "点击后在夸克内点「确认登录」，再切回 mcloudmusic 即可自动完成",
+                        color = Muted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Text(
+                        "未检测到夸克 App，可使用下方二维码，或切到「短信登录」",
+                        color = Muted,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                val openFailure = openError
+                if (!openFailure.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(openFailure, color = Bad, fontSize = 12.sp, textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(16.dp))
+                if (qrImage != null) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
+                        shadowElevation = 8.dp,
+                    ) {
+                        Box(modifier = Modifier.padding(14.dp), contentAlignment = Alignment.Center) {
+                            Image(
+                                bitmap = qrImage,
+                                contentDescription = "夸克网盘登录二维码",
+                                modifier = Modifier.size(qrSize),
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    val statusText = when (val current = status) {
+                        QrLoginStatus.Waiting -> "请使用夸克 App 扫码登录"
+                        QrLoginStatus.Confirmed -> "登录成功，正在进入文件夹选择…"
+                        QrLoginStatus.Expired -> "二维码已过期，请刷新后重试"
+                        is QrLoginStatus.Error -> current.message
+                    }
+                    val needsRetry = status is QrLoginStatus.Expired || status is QrLoginStatus.Error
+                    Text(
+                        statusText,
+                        color = if (needsRetry) Bad else Muted,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (status !is QrLoginStatus.Confirmed) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = { refreshKey++ },
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, Hairline),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Warm, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("刷新二维码", color = Warm, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val content = session?.qrContent ?: return@OutlinedButton
+                                    saving = true
+                                    saveNotice = null
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) { saveQuarkQrToGallery(context, content) }
+                                        saving = false
+                                        result.onSuccess {
+                                            saveNoticeError = false
+                                            saveNotice = it
+                                        }.onFailure {
+                                            saveNoticeError = true
+                                            saveNotice = it.message?.takeIf { m -> m.isNotBlank() } ?: "保存失败，请重试"
+                                        }
+                                    }
+                                },
+                                enabled = !saving,
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, Hairline),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null, tint = Warm, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (saving) "保存中…" else "保存到相册", color = Warm, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        val notice = saveNotice
+                        if (!notice.isNullOrBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(notice, color = if (saveNoticeError) Bad else Good, fontSize = 12.sp, textAlign = TextAlign.Center)
+                        }
+                    }
+                } else {
+                    Text("未获取到二维码，请重试。", color = Muted, fontSize = 14.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { refreshKey++ },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
+                    ) { Text("刷新二维码", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("登录后可在下一步选择网盘里的音乐文件夹。", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuarkCookieLogin(onLoggedIn: (String) -> Unit) {
     var cookieInput by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    fun submitCookie() {
+    fun submit() {
         val normalized = normalizeQuarkCookie(cookieInput)
         if (normalized.isBlank()) {
             error = "请先粘贴完整的夸克 Cookie"
@@ -430,234 +509,109 @@ private fun QuarkLoginScreen(
         }
     }
 
-    Scaffold(
-        containerColor = Ink,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        topBar = { MCloudTopBar("夸克网盘", true, onBack = if (canGoBack) onBack else null) },
-    ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp),
-        ) {
-            Text("QUARK DRIVE · DIRECT", color = Accent, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            Text("登录夸克网盘", color = Warm, fontFamily = FontFamily.SansSerif, fontSize = 31.sp, lineHeight = 38.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "登录后选择 music 或任意音乐目录。音频直链播放，不经过 Mac mini；Cookie 只保存在本机，使用 Android Keystore 加密。",
-                color = Muted,
-                fontSize = 12.sp,
-                lineHeight = 19.sp,
-            )
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LoginTab("网页登录", selected = tab == 0, onClick = { tab = 0; error = null })
-                LoginTab("粘贴 Cookie", selected = tab == 1, onClick = { tab = 1; error = null })
-            }
-            Spacer(Modifier.height(14.dp))
-            if (tab == 0) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = InkSurface,
-                    border = BorderStroke(1.dp, Hairline),
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                ) {
-                    QuarkWebLogin(onLoggedIn = onLoggedIn)
-                }
-                Text(
-                    "网页登录使用桌面浏览器 UA；登录成功后自动读取夸克的登录态并校验。若页面提示下载 App，请改用右侧的「粘贴 Cookie」。",
-                    color = Muted,
-                    fontSize = 10.sp,
-                    lineHeight = 16.sp,
-                    modifier = Modifier.padding(top = 10.dp, bottom = 16.dp),
-                )
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Surface(shape = RoundedCornerShape(22.dp), color = InkSurface, border = BorderStroke(1.dp, Hairline)) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(7.dp))
-                                Text("如何获取 Cookie", color = Warm, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            Text("在电脑浏览器打开 pan.quark.cn 并登录，从开发者工具复制任意请求的完整 Cookie 请求头，粘贴到下方。", color = Muted, fontSize = 11.sp, lineHeight = 18.sp)
-                        }
-                    }
-                    OutlinedTextField(
-                        value = cookieInput,
-                        onValueChange = { cookieInput = it; error = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("夸克 Cookie") },
-                        placeholder = { Text("粘贴完整 Cookie（需包含 __pus / __puus）") },
-                        minLines = 5,
-                        maxLines = 8,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        shape = RoundedCornerShape(18.dp),
-                    )
-                    if (error != null) ErrorCard(error!!)
-                    Button(
-                        onClick = { submitCookie() },
-                        enabled = !checking,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
-                    ) {
-                        if (checking) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = OnAccent, strokeWidth = 2.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Text("正在校验登录态…", fontWeight = FontWeight.SemiBold)
-                        } else {
-                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("验证并保存", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    Text("验证通过后会立刻进入文件夹选择；Cookie 不会写入日志，也不会发送到其他服务器。", color = Muted, fontSize = 10.sp, lineHeight = 16.sp)
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LoginTab(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = if (selected) Accent.copy(alpha = 0.18f) else InkSurface,
-        border = BorderStroke(1.dp, if (selected) Accent.copy(alpha = 0.55f) else Hairline),
-        modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable(onClick = onClick),
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            label,
-            color = if (selected) Accent else Muted,
+            "从已登录的夸克网页版复制完整 Cookie 请求头，粘贴到下方；App 会校验登录态后再保存。",
+            color = Muted,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+        )
+        OutlinedTextField(
+            value = cookieInput,
+            onValueChange = { cookieInput = it; error = null },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("夸克 Cookie") },
+            placeholder = { Text("粘贴完整 Cookie（需包含 __pus / __puus）") },
+            minLines = 5,
+            maxLines = 8,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            shape = RoundedCornerShape(16.dp),
+        )
+        val currentError = error
+        if (currentError != null) Text(currentError, color = Bad, fontSize = 13.sp, lineHeight = 19.sp)
+        Button(
+            onClick = { submit() },
+            enabled = !checking && cookieInput.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(999.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
+        ) {
+            if (checking) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = OnAccent, strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("验证中…", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            } else {
+                Text("验证并保存", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Text(
+            "Cookie 只保存在本机，使用 Android Keystore AES-256-GCM 加密，不会写入日志或上传。",
+            color = Muted,
             fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            lineHeight = 18.sp,
         )
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun QuarkWebLogin(onLoggedIn: (String) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf("正在加载夸克登录页…") }
-    var messageIsError by remember { mutableStateOf(false) }
-    var validating by remember { mutableStateOf(false) }
-    var completed by remember { mutableStateOf(false) }
-    var lastTried by remember { mutableStateOf("") }
-    var reloadKey by remember { mutableIntStateOf(0) }
+private fun generateQuarkQrBitmap(content: String, sizePx: Int): Bitmap? = runCatching {
+    val hints = mapOf<com.google.zxing.EncodeHintType, Any>(
+        com.google.zxing.EncodeHintType.MARGIN to 1,
+        com.google.zxing.EncodeHintType.CHARACTER_SET to "UTF-8",
+    )
+    val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
+        content,
+        com.google.zxing.BarcodeFormat.QR_CODE,
+        sizePx,
+        sizePx,
+        hints,
+    )
+    val pixels = IntArray(sizePx * sizePx)
+    for (y in 0 until sizePx) {
+        val rowOffset = y * sizePx
+        for (x in 0 until sizePx) {
+            pixels[rowOffset + x] = if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE
+        }
+    }
+    Bitmap.createBitmap(pixels, sizePx, sizePx, Bitmap.Config.ARGB_8888)
+}.getOrNull()
 
-    fun readCookieHeader(): String {
-        val manager = CookieManager.getInstance()
-        runCatching { manager.flush() }
-        return mergeQuarkCookies(
-            QUARK_COOKIE_ORIGINS.map { origin -> runCatching { manager.getCookie(origin) }.getOrNull() },
+private fun saveQuarkQrToGallery(context: Context, content: String): Result<String> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        return Result.failure(
+            IllegalStateException("Android 9 及以下系统暂不支持直接保存到相册，请截图保存二维码后到夸克 App 相册识别"),
         )
     }
-
-    fun probe(auto: Boolean) {
-        if (validating || completed) return
-        val merged = readCookieHeader()
-        if (!hasQuarkSessionCookie(merged)) {
-            if (!auto) {
-                message = "还没有检测到登录态，请先完成登录"
-                messageIsError = true
+    val bitmap = generateQuarkQrBitmap(content, 720)
+        ?: return Result.failure(IllegalStateException("无法生成二维码图片，请刷新后重试"))
+    return runCatching {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "mcloudmusic_quark_login_${System.currentTimeMillis()}.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/mcloudmusic")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = resolver.insert(collection, values) ?: throw IllegalStateException("无法在相册中创建图片")
+        try {
+            val output = resolver.openOutputStream(uri) ?: throw IllegalStateException("无法打开相册输出流")
+            output.use { stream ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                    throw IllegalStateException("写入二维码图片失败")
+                }
             }
-            return
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (error: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw error
         }
-        if (merged == lastTried) return
-        lastTried = merged
-        validating = true
-        message = "已检测到登录信息，正在校验…"
-        messageIsError = false
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { QuarkRuntime.client.validateCookieAndGetCookie(merged) }
-            validating = false
-            result.onSuccess { effectiveCookie ->
-                completed = true
-                message = "登录成功，正在进入文件夹选择…"
-                messageIsError = false
-                onLoggedIn(effectiveCookie)
-            }.onFailure {
-                message = it.message?.takeIf { text -> text.isNotBlank() } ?: "登录校验失败，请重试"
-                messageIsError = true
-            }
-        }
-    }
-
-    LaunchedEffect(reloadKey) {
-        while (isActive && !completed) {
-            delay(2_000L)
-            probe(true)
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier.size(7.dp).clip(CircleShape).background(if (messageIsError) Bad else Accent),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                message,
-                color = if (messageIsError) Bad else Muted,
-                fontSize = 11.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = { reloadKey++; lastTried = "" }) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "刷新登录页", tint = Muted)
-            }
-        }
-        key(reloadKey) {
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                factory = { viewContext ->
-                    WebView(viewContext).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.useWideViewPort = true
-                        settings.loadWithOverviewMode = false
-                        settings.setSupportZoom(true)
-                        settings.builtInZoomControls = true
-                        settings.displayZoomControls = false
-                        settings.userAgentString = QuarkClient.USER_AGENT
-                        val cookieManager = CookieManager.getInstance()
-                        cookieManager.setAcceptCookie(true)
-                        cookieManager.setAcceptThirdPartyCookies(this, true)
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                if (newProgress in 1..99 && !messageIsError) message = "正在加载夸克登录页… $newProgress%"
-                            }
-                        }
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                message = "请使用夸克 App 扫码登录"
-                                messageIsError = false
-                                probe(true)
-                            }
-
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
-                                val target = request?.url ?: return true
-                                val scheme = target.scheme?.lowercase(Locale.ROOT).orEmpty()
-                                if (scheme != "http" && scheme != "https") return true
-                                return target.path?.lowercase(Locale.ROOT)?.endsWith(".apk") == true
-                            }
-                        }
-                        loadUrl(QUARK_LOGIN_URL)
-                    }
-                },
-            )
-        }
+        "二维码已保存到相册 Pictures/mcloudmusic，可打开夸克 App 扫一扫 → 相册识别"
     }
 }
 
@@ -865,14 +819,13 @@ private fun QuarkScanningScreen(
     onRetry: () -> Unit,
     onChangeFolder: () -> Unit,
     onRelogin: () -> Unit,
-    onOpenSourcePicker: () -> Unit,
 ) {
     val progress = state.progress
     Scaffold(
         containerColor = Ink,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         topBar = {
-            MCloudTopBar("夸克直连", true, sourceLabel = "来源 · 夸克网盘 ⇄", onSource = onOpenSourcePicker)
+            MCloudTopBar("夸克直连", true)
         },
     ) { padding ->
         Column(
@@ -954,7 +907,6 @@ private fun QuarkScanningScreen(
 }
 @Composable
 private fun QuarkLibraryScreen(
-    baseUrl: String,
     state: QuarkUiState,
     index: QuarkIndex,
     albums: List<QuarkAlbum>,
@@ -966,7 +918,6 @@ private fun QuarkLibraryScreen(
     onRefresh: () -> Unit,
     onChangeFolder: () -> Unit,
     onRelogin: () -> Unit,
-    onOpenSourcePicker: () -> Unit,
     onLogout: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -997,7 +948,6 @@ private fun QuarkLibraryScreen(
                     onRefresh = onRefresh,
                     onChangeFolder = onChangeFolder,
                     onRelogin = onRelogin,
-                    onOpenSourcePicker = onOpenSourcePicker,
                     onLogout = onLogout,
                 )
             },
@@ -1148,10 +1098,10 @@ private fun QuarkLibraryTopBar(
     onRefresh: () -> Unit,
     onChangeFolder: () -> Unit,
     onRelogin: () -> Unit,
-    onOpenSourcePicker: () -> Unit,
     onLogout: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1193,10 +1143,17 @@ private fun QuarkLibraryTopBar(
                     onClick = { menuOpen = true },
                 )
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("切换曲库来源…") },
-                        onClick = { menuOpen = false; onOpenSourcePicker() },
-                    )
+                    AppThemeMode.entries.forEach { mode ->
+                        val selected = AppThemeModeState == mode
+                        DropdownMenuItem(
+                            text = { Text(if (selected) "✓ ${mode.label}外观" else "　${mode.label}外观") },
+                            onClick = {
+                                AppThemeModeState = mode
+                                SettingsStore(context).themeMode = mode.key
+                                menuOpen = false
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("更换文件夹…") },
                         onClick = { menuOpen = false; onChangeFolder() },

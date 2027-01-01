@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.7.0，versionCode 12，minSdk 26，targetSdk 35，v2 debug 签名，`lib/arm64-v8a/libgojni.so`，无 VPN 权限。
+APK 审计：`com.mcloudmusic.app`，versionName 0.8.0，versionCode 13，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 22.7 MB。
 
 ### 8.3 模拟器实测
 
@@ -303,6 +303,14 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.7.0，versionCode 12，minSdk
   - 正在播放：不再跟随亮色主题，所有主题均为深色沉浸式封面模糊背景（固定深色 scrim）；「正在播放」15sp 白色标题、来源胶囊深色玻璃；封面缩略图 70dp/16dp 圆角；标题 22sp Bold 白色、艺人/专辑 14sp 70% 白；歌词为无衬线白色，当前行 22sp Bold 纯白、无额外琥珀短线，其他行 16sp Medium 40% 白，随播放居中滚动；控制 dock 使用 `forceDark=true` 的 Backdrop 深色玻璃，上一首/下一首为 10% 白玻璃圆钮、播放键为 92% 白玻璃圆钮 + 深色图标，进度条轨道为 14% 白玻璃、已播放段与 20dp 滑块为白色。
   - 悬浮迷你播放器：`LiquidGlassUi.liquidGlassBar` 模糊从 8dp 提高到 18dp，亮色表面 `#FAFFFFFF`（约 98% 白），降低列表文字透出重影；保留圆角高光、阴影、背景折射与玫红圆形播放键。
   - 模拟器实测（晨光/纯白）：真实夸克 FLAC `PLAYING`（position≈31s、buffered≈84s），同步歌词于忠实还原的深色播放页正常显示，专辑页与白玻璃迷你播放器渲染正常，无 Shader/RenderEffect/PlaybackException；截图：`v070-light-library.png`、`v070-light-album.png`、`v070-light-miniplayer-album.png`、`v070-now-playing.png`。
+- **v0.8.0 夸克-only 与完整登录**：
+  - 用户反馈旧登录页没有二维码、短信登录不好使，要求只保留夸克路径并删除 Tailscale。Android 端现在只剩夸克直连：`MCloudApi.kt`、`tailnet` Go 模块/AAR、Auth Key 设置、私有曲库与来源切换界面全部移除；`MainActivity.kt` 精简为 Quark-only 根状态，`PlayerConnection.play(songs, index)` 不再接收 BFF 地址；`PlaybackService` 只走 QuarkPlaybackFactory；APK 22,752,635 字节，无 `libgojni.so`。
+  - `QuarkClient` 新增 QR 登录协议：`startQrLogin()` 调 `getTokenForQrcodeLogin` 获取 token；`pollQrLogin()` 调 `getServiceTicketByQrcodeToken` 处理 waiting/expired/confirmed；`exchangeTicket()` 手动跟随最多 6 跳并逐跳合并 Set-Cookie，访问 `pan.quark.cn/account/info?st=...&lw=scan&fr=pc&platform=pc`、网盘首页与 file/sort 补齐 Cookie，确认 `__pus` 后才返回；QR 内容为 `https://su.quark.cn/4_eMHBJ?token=...&client_id=532&ssb=weblogin&uc_param_str=&uc_biz_str=...`（与 Tingyu 协议一致）。
+  - 新登录页（Apple 风格分段控件）：`夸克 App 登录`（ZXing 实时二维码、未安装夸克时提示；已安装时「打开夸克 App 确认登录」；刷新；保存到相册 Pictures/mcloudmusic；2s 轮询；过期/错误状态）、`短信登录`（移植 Tingyu 的完整 WebView：桌面 Electron UA、`uop...custom_login_type=mobile`、响应式视口 JS、intent fallback 改写、清除 Cookie、自动读取多域 Cookie 并校验、手动“我已登录，继续”）、`Cookie`（粘贴校验 + Keystore 保存）。
+  - 新增 `QuarkSmsLogin.kt`、`QuarkAppLauncher.kt`；AndroidManifest 增加 `<queries>`（com.quark.clouddrive / com.quark.browser）；build.gradle 增加 ZXing core 3.5.3。
+  - 模拟器验证：`pm clear` 后全新启动，真实二维码生成并显示（保存到相册后用 ZXing 解码得到 host `su.quark.cn`、path `/4_eMHBJ`、client_id `532`、ssb `weblogin`、token 32 位）；等待轮询无错误；切到短信登录后 WebView 加载真实夸克短信登录页，手机号/验证码/获取验证码/登录按钮在响应式视口中清晰可见；Cookie 表单正常；点击保存到相册成功写入 `/sdcard/Pictures/mcloudmusic/mcloudmusic_quark_login_*.png`（6178 bytes）。之后用有效登录态（调试 Cookie 注入）验证登录后路径：自动进入文件夹选择器并显示 `music` → 选择 `/music` 扫描 1835 首 → 进入资料库。截图：`v080-login-qr.png`、`v080-login-qr-saved.png`、`v080-login-sms.png`、`v080-login-cookie.png`、`v080-after-login-folders.png`、`v080-library.png`。
+  - 不能在模拟器自动完成的部分（已在文档如实标注）：用用户手机夸克 App 实际扫码确认、真实手机号短信验证码发送/登录、已装夸克 App 时的一键跳转（模拟器未装夸克 App）。
+  - Android JVM 单测 14/14 通过（`ModelsTest` 2、`QuarkModelsTest` 8、`LrcParserTest` 4）。
 
 **验证**
 

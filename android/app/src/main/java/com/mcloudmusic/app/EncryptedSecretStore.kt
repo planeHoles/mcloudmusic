@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
  * Encrypts small secrets with an AES-256-GCM key that never leaves Android
  * Keystore. Only IV + ciphertext are written to SharedPreferences.
  *
- * The Tailscale auth key is the most sensitive value here. It is never logged,
+ * The Quark session cookie is the most sensitive value here. It is never logged,
  * never placed in an Intent, and never returned to the UI after saving.
  */
 class EncryptedSecretStore(context: Context) {

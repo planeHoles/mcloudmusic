@@ -24,7 +24,7 @@ data class PlayerSnapshot(
     val mediaId: String? = null,
     val error: String? = null,
     val connectionError: String? = null,
-    val source: String = SOURCE_NAVIDROME,
+    val source: String = SOURCE_QUARK,
     val album: String? = null,
     val coverFid: String? = null,
     val lyricsFid: String? = null,
@@ -37,7 +37,7 @@ data class PlayerSnapshot(
 class PlayerConnection(private val context: Context) {
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
-    private var pendingPlay: Triple<List<Song>, Int, String>? = null
+    private var pendingPlay: Pair<List<Song>, Int>? = null
     private var knownSongs: Map<String, Song> = emptyMap()
     private var lastError: String? = null
     private var lastConnectionError: String? = null
@@ -78,7 +78,7 @@ class PlayerConnection(private val context: Context) {
                     onUpdate?.invoke(snapshotOf(connected))
                     pendingPlay?.let { pending ->
                         pendingPlay = null
-                        play(pending.first, pending.second, pending.third)
+                        play(pending.first, pending.second)
                     }
                 } catch (e: Exception) {
                     controller = null
@@ -101,28 +101,23 @@ class PlayerConnection(private val context: Context) {
         onUpdate?.invoke(PlayerSnapshot())
     }
 
-    fun play(songs: List<Song>, startIndex: Int, baseUrl: String) {
+    fun play(songs: List<Song>, startIndex: Int) {
         if (songs.isEmpty()) return
         lastError = null
         lastConnectionError = null
         val active = controller
         if (active == null) {
-            pendingPlay = Triple(songs, startIndex, baseUrl)
+            pendingPlay = Pair(songs, startIndex)
             connect()
             return
         }
         val items = songs.map { song ->
-            val isQuark = song.source == SOURCE_QUARK
             val metadata = MediaMetadata.Builder()
                 .setTitle(song.title)
                 .setArtist(song.artist)
                 .setAlbumTitle(song.album)
                 .apply {
-                    val artwork = if (isQuark) {
-                        QuarkAssets.cachedCoverFile(context, song.coverFid)?.let { Uri.fromFile(it).toString() }
-                    } else {
-                        MCloudApi.coverUrl(baseUrl, song.coverArt, 600)
-                    }
+                    val artwork = QuarkAssets.cachedCoverFile(context, song.coverFid)?.let { Uri.fromFile(it).toString() }
                     artwork?.let {
                         setArtworkUri(Uri.parse(it))
                     }
@@ -130,9 +125,7 @@ class PlayerConnection(private val context: Context) {
                 .build()
             MediaItem.Builder()
                 .setMediaId(song.id)
-                .setUri(
-                    if (isQuark) "quark:///${Uri.encode(song.id)}" else MCloudApi.streamUrl(baseUrl, song.id),
-                )
+                .setUri("quark:///${Uri.encode(song.id)}")
                 .setMediaMetadata(metadata)
                 .build()
         }
@@ -170,8 +163,7 @@ class PlayerConnection(private val context: Context) {
         val metadata = player.currentMediaItem?.mediaMetadata
         val song = knownSongs[player.currentMediaItem?.mediaId]
         val artwork = metadata?.artworkUri?.toString()?.takeIf { it.isNotBlank() }
-            ?: song?.takeIf { it.source == SOURCE_QUARK }
-                ?.coverFid?.takeIf { it.isNotBlank() }?.let { "quark-cover://$it" }
+            ?: song?.coverFid?.takeIf { it.isNotBlank() }?.let { "quark-cover://$it" }
         return PlayerSnapshot(
             connected = true,
             isPlaying = player.isPlaying,
@@ -184,7 +176,7 @@ class PlayerConnection(private val context: Context) {
             mediaId = player.currentMediaItem?.mediaId,
             error = lastError,
             connectionError = lastConnectionError,
-            source = song?.source ?: SOURCE_NAVIDROME,
+            source = SOURCE_QUARK,
             album = metadata?.albumTitle?.toString() ?: song?.album,
             coverFid = song?.coverFid,
             lyricsFid = song?.lyricsFid,
