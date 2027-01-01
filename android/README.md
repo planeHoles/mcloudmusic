@@ -8,6 +8,8 @@ v0.9.1 修复视频卡顿：夸克 CDN 会限速不带终点的开放式 Range �
 
 v0.10.0 调整音乐/视频页签结构：音乐库不再固定显示推荐专辑大封面；两个页签顶部都显示用户添加的文件夹列表，可添加多个文件夹并分别建立独立缓存索引，点进文件夹查看里面的专辑、歌曲或视频。两个页签互相独立，首次登录后可直接切到视频页签添加视频，不再要求先配置音乐。
 
+v0.10.1 为视频列表增加真实封面帧：没有目录封面图时，通过夸克 `file/video/preview` 接口按需获取 640×360 的服务端海报帧（WebP/PNG），缓存到 `filesDir/quark-video-posters/` 并在卡片中显示。
+
 原先的 Tailscale / 内嵌 tsnet / 私有 Navidrome 曲库路径已经删除：`android/tailnet` Go 模块、`libtailnet.aar`、Auth Key 设置、私有曲库界面与 Android 端 BFF 客户端均已移除。APK 不再包含 `libgojni.so`，体积从约 66 MB 降到约 22.7 MB，不再需要 Mac mini、Tailscale 或系统 VPN。根目录的 PWA/BFF 属于独立的 Web 版本，Android 端不再依赖它。
 
 ## 架构
@@ -158,6 +160,15 @@ cd android
 - 截图：`v010-music-folders.png`、`v010-music-two-folders.png`、`v010-music-folder-detail.png`、`v010-video-folders.png`、`v010-video-two-folders.png`、`v010-fresh-music-empty.png`、`v010-fresh-video-empty.png`、`v010-fresh-video-added.png`。
 - Android JVM 单测 30/30 通过（新增 `LibraryFoldersTest` 4 项）。
 - APK：`com.mcloudmusic.app` versionName 0.10.0 / versionCode 16，31,912,180 字节，SHA-256 `c22fd9c926983b61418493d7660c3515ddf8e65fbb123b85a18f884c0454ee68`。
+
+## v0.10.1 视频列表封面帧验证
+
+- 取帧方式：实测夸克视频预览接口 `GET /1/clouddrive/file/video/preview?fid=<fid>&pr=ucpro&fr=pc` 返回 640×360 WebP（`渤海小吏` 视频约 12–13 KB）或 PNG（`reddit` 视频）；接口要求最新的 `__puus` Cookie，`QuarkClient.fetchVideoPoster` 会合并 Set-Cookie，遇到 401/403/412 时先刷新一次直链拿到轮转后的 Cookie 再重试，失败则保留黑色渐变占位，不影响列表使用。
+- 缓存：`VideoThumbnails` 使用 3 个并发许可，仅对 `LazyColumn` 中可见的视频卡片请求；成功后写入 `filesDir/quark-video-posters/<hash>.img`，下次启动直接命中缓存；退出登录时清理。
+- 卡片优先级：目录内已有 `cover.*` 时继续用目录封面；否则显示视频海报帧，未加载完成或取帧失败时显示原黑色渐变 + 视频图标的占位。
+- 模拟器实测：`渤海小吏` 文件夹 16 个视频列表显示 16 张不同的视频画面封面（含标题、字幕的原始画面帧）；首屏加载 8 张，滚动后全部 16 张写入本地缓存；无 FATAL / PlaybackException / QuarkException 错误。截图：`v0101-video-thumbnails.png`、`v0101-video-thumbnails-more.png`。
+- Android JVM 单测 30/30 通过。
+- APK：`com.mcloudmusic.app` versionName 0.10.1 / versionCode 17，31,912,176 字节，SHA-256 `2dc56f5ec1bb9566f76957639d0440ec02362963fd99943816867ac086e6e7d3`。
 
 ### 未在模拟器完成的部分（需要真实用户操作）
 

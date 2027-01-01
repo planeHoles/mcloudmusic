@@ -556,6 +556,80 @@ class QuarkClient(
     private data class AssetBytes(val bytes: ByteArray) : AssetOutcome
     private data object AssetRetry : AssetOutcome
 
+    /**
+     * Fetches Quark's server-side poster frame for a video (typically a
+     * 640×360 WebP/PNG). The preview endpoint requires the most recently
+     * rotated `__puus` cookie, so a 401/403/412 response triggers one link
+     * refresh to pick up the rotated cookie and then retries.
+     */
+    suspend fun fetchVideoPoster(cookie: String, fid: String): ByteArray =
+        withContext(Dispatchers.IO) {
+            var currentCookie = normalizeQuarkCookie(cookie)
+            if (currentCookie.isEmpty()) throw QuarkAuthException("夸克网盘登录凭据已失效，请重新登录")
+            val url = buildUrl(
+                driveBase,
+                "1/clouddrive/file/video/preview",
+                listOf("fid" to fid, "pr" to "ucpro", "fr" to "pc"),
+            )
+            var needsLinkRefresh = false
+            var lastError: Exception? = null
+            for (attempt in 0 until 2) {
+                try {
+                    if (needsLinkRefresh) {
+                        currentCookie = resolveLink(currentCookie, fid, force = true).cookie
+                        needsLinkRefresh = false
+                    }
+                    val request = Request.Builder()
+                        .url(url)
+                        .header("Cookie", currentCookie)
+                        .header("User-Agent", USER_AGENT)
+                        .header("Referer", REFERER)
+                        .header("Origin", ORIGIN)
+                        .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                        .get()
+                        .build()
+                    val outcome: PosterOutcome = http.newCall(request).execute().use { response ->
+                        val merged = mergeQuarkSetCookie(currentCookie, response.headers.values("Set-Cookie"))
+                        if (merged != currentCookie) notifyCookieRotated(merged)
+                        val code = response.code
+                        if (code in setOf(401, 403, 412)) {
+                            if (attempt == 0) {
+                                currentCookie = merged.ifBlank { currentCookie }
+                                PosterRetry
+                            } else {
+                                throw QuarkAuthException("夸克视频封面鉴权失败（HTTP $code）")
+                            }
+                        } else {
+                            if (!response.isSuccessful) throw QuarkException("夸克视频封面读取失败（HTTP $code）")
+                            val contentType = response.header("Content-Type").orEmpty()
+                            if (!contentType.startsWith("image/", ignoreCase = true)) {
+                                throw QuarkException("夸克视频封面返回内容异常")
+                            }
+                            val bytes = response.body?.bytes() ?: throw QuarkException("夸克视频封面响应为空")
+                            if (bytes.isEmpty() || bytes.size > 4 * 1024 * 1024) {
+                                throw QuarkException("夸克视频封面大小异常")
+                            }
+                            PosterBytes(bytes)
+                        }
+                    }
+                    when (outcome) {
+                        is PosterBytes -> return@withContext outcome.bytes
+                        PosterRetry -> needsLinkRefresh = true
+                    }
+                } catch (error: QuarkException) {
+                    throw error
+                } catch (error: IOException) {
+                    lastError = error
+                    if (attempt == 1) throw QuarkException("夸克视频封面网络错误：${error.message ?: "请求失败"}", error)
+                }
+            }
+            throw QuarkException(lastError?.message ?: "夸克视频封面读取失败", lastError)
+        }
+
+    private sealed interface PosterOutcome
+    private data class PosterBytes(val bytes: ByteArray) : PosterOutcome
+    private data object PosterRetry : PosterOutcome
+
     private data class ApiResponse(val body: String, val cookie: String)
 
     private fun getApiText(cookie: String, url: String): ApiResponse = executeApi(cookie) { current ->

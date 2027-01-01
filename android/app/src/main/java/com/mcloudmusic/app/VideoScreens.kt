@@ -105,7 +105,9 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -622,6 +624,14 @@ private fun VideoLibraryTopBar(
 
 @Composable
 private fun VideoCard(video: VideoItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var poster by remember(video.id) { mutableStateOf<File?>(null) }
+    LaunchedEffect(video.id, video.coverFid) {
+        if (video.coverFid.isNullOrBlank()) {
+            poster = VideoThumbnails.cachedFile(context, video.id)
+            if (poster == null) poster = VideoThumbnails.posterFile(context, video.id)
+        }
+    }
     Column(modifier = modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(bottom = 2.dp)) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
@@ -635,6 +645,13 @@ private fun VideoCard(video: VideoItem, onClick: () -> Unit, modifier: Modifier 
                     contentDescription = "${video.title} 封面",
                     modifier = Modifier.fillMaxSize(),
                     shape = RoundedCornerShape(16.dp),
+                )
+            } else if (poster != null) {
+                AsyncImage(
+                    model = poster,
+                    contentDescription = "${video.title} 封面帧",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
                 )
             } else {
                 Icon(Icons.Rounded.VideoLibrary, contentDescription = null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(34.dp))

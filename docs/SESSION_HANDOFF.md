@@ -6,8 +6,8 @@
 
 - 工作目录：`mcloudmusic/`
 - 私有仓库：`planeHoles/mcloudmusic`（private，`main`）
-- 当前版本：`v0.10.0`（Android **仅夸克网盘直连**；v0.8.0 的完整 QR/夸克 App、短信 WebView、Cookie 登录；Tailscale/tsnet/Navidrome 路径已从 Android 删除；v0.9.0 视频页签/独立视频播放器（字幕、倍速、横竖屏）、霞鹜文楷歌词字体与白色主题 Now Playing 一致性；v0.9.1 修复夸克直链开放式 Range 限速导致的视频卡顿；v0.10.0 移除音乐库固定推荐大封面，音乐与视频各自支持多文件夹列表、独立索引与独立配置；Liquid Glass + Apple Music 风格界面；具体提交见 `git log`）
-- APK 产物（不入 Git）：`artifacts/android/mcloudmusic-debug-0.10.0.apk`（约 31.9 MB，无 libgojni.so）
+- 当前版本：`v0.10.1`（Android **仅夸克网盘直连**；v0.8.0 的完整 QR/夸克 App、短信 WebView、Cookie 登录；Tailscale/tsnet/Navidrome 路径已从 Android 删除；v0.9.0 视频页签/独立视频播放器（字幕、倍速、横竖屏）、霞鹜文楷歌词字体与白色主题 Now Playing 一致性；v0.9.1 修复夸克直链开放式 Range 限速导致的视频卡顿；v0.10.0 移除音乐库固定推荐大封面，音乐与视频各自支持多文件夹列表、独立索引与独立配置；v0.10.1 视频列表卡片显示夸克服务端海报帧并本地缓存；Liquid Glass + Apple Music 风格界面；具体提交见 `git log`）
+- APK 产物（不入 Git）：`artifacts/android/mcloudmusic-debug-0.10.1.apk`（约 31.9 MB，无 libgojni.so）
 
 ## 2. 已完成
 
@@ -37,6 +37,7 @@
   - v0.9.0 视频播放器 / 字幕 / 歌词字体 / 白色一致性：`NowPlayingScreen` 不再强制深色，晨光主题改为白色柔光模糊封面 + 深色歌词 + 白瓷玻璃控制栏，暮色/海雾保持深色沉浸式；歌词改用内置 LXGW WenKai Lite（SIL OFL 1.1，`licenses/LXGW-WENKAI-LITE-OFL.txt`）。新增底部玻璃双页签「音乐 / 视频」、独立视频目录与索引（`QuarkVideo.kt`、`VideoScreens.kt`、`VideoSubtitles.kt`）、独立 ExoPlayer 视频播放页：同目录字幕自动匹配与本地字幕选择、0.5×–2× 倍速、横竖屏切换、进度拖动、下一个视频。模拟器用真实夸克 `/reddit` 7.2 MB MP4 验证播放与进度推进；选择本地 `demo.srt` 后竖屏/横屏（2400×1080）均以霞鹜文楷叠加显示同步字幕，1.5× 倍速正常；白色主题正在播放截图验证通过；Android JVM 单测 21/21。网盘当前无现成字幕文件，同目录字幕自动匹配未用真实网盘字幕文件实测；视频无后台 MediaSession/小窗，无视频首帧缩略图（仅目录内封面图，无封面用黑渐变占位）。
   - v0.9.1 视频卡顿修复：实测夸克 `file/download` 直链对开放式 `Range: bytes=N-` 限速约 0.10 MB/s，而带终点的定长 Range 可达 5–10 MB/s；ExoPlayer 默认发开放式 Range，导致《渤海小吏》1080p 视频（1.4–3.1 Mbps）反复缓冲。新增 `QuarkRange.kt` 与 `QuarkDataSource` 分窗逻辑，每次请求 20 MiB 定长窗口并顺序拼接、支持 seek/续传/401·403·412 刷新重试/416 收尾；视频 ExoPlayer 缓冲调为 30–120 秒、128 MB 目标。模拟器验证 1080p 2.27 Mbps 视频 0:00→0:57 连续、拖到 55:27 后平稳推进到 55:54；3.09 Mbps 视频 0:00→0:42 连续无停顿；单测 26/26。截图：`v091-bohai-1080p-playing.png`、`v091-bohai-seek.png`、`v091-bohai-3mbps.png`。
   - v0.10.0 多文件夹列表与独立页签：移除 `QuarkFeaturedCard` 固定推荐大封面（原展示了首张有封面的专辑，当前为周杰伦《叶惠美》）。新增 `LibraryFolders.kt`、`FolderListScreens.kt`；`SettingsStore` 增加 `musicFolders`/`videoFolders` 并迁移旧单根配置；两个控制器改为每文件夹独立缓存索引（`quark-index-<hash>.json`、`quark-video-index-<hash>.json`）、独立扫描状态与后台串行队列；列表支持添加多个文件夹、点进查看内容、单独重新同步、从列表移除（弹窗确认、不删网盘文件）；两页签在空状态也显示底部页签栏，登录后无需先添加音乐即可直接添加视频。模拟器验证升级迁移、添加 `A-Lin` 为第二个音乐文件夹（列表 `music` 1835 首 + `A-Lin` 5 首）、添加 `reddit` 为第二个视频文件夹（`渤海小吏` 16 个 + `reddit` 1 个）、分别点进内容、重启保留、全新安装不添加音乐直接添加 `reddit` 并播放成功；单测 30/30。截图：`v010-*.png`。
+  - v0.10.1 视频列表封面帧：新增 `QuarkClient.fetchVideoPoster`（调用 `file/video/preview` 获取 640×360 WebP/PNG 海报帧，处理 `__puus` 轮转并在 401/403/412 时刷新直链重试一次）与 `VideoThumbnails`（按视频 id 哈希缓存到 `filesDir/quark-video-posters/`，可见卡片按需加载、最多 3 并发、退出登录清理）。`VideoCard` 在无目录 `coverFid` 时显示海报帧，加载中/失败保留占位。模拟器验证 `渤海小吏` 16 个视频全部显示不同画面帧，滚动后 16 张写入缓存，无错误；单测 30/30。截图：`v0101-video-thumbnails.png`、`v0101-video-thumbnails-more.png`。
 
 ## 3. 当前未解决问题
 
@@ -79,7 +80,7 @@ cd mcloudmusic/android
 
 # 真实 BFF/真实 FLAC 的 debug harness
 adb reverse tcp:4580 tcp:4580
-adb install -r ../artifacts/android/mcloudmusic-debug-0.10.0.apk
+adb install -r ../artifacts/android/mcloudmusic-debug-0.10.1.apk
 adb shell am start -n com.mcloudmusic.app/.MainActivity --es dev_theme light
 ```
 

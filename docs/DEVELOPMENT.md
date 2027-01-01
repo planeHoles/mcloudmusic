@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.10.0，versionCode 16，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 31.9 MB（31,912,180 字节）。
+APK 审计：`com.mcloudmusic.app`，versionName 0.10.1，versionCode 17，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 31.9 MB（31,912,176 字节）。
 
 ### 8.3 模拟器实测
 
@@ -331,6 +331,13 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.10.0，versionCode 16，minSd
   - 模拟器实测：升级迁移后音乐列表显示 `music`（1835 首 · 1433 张专辑），点进无固定大封面；再添加 `A-Lin` 后列表 2 项，点进只有 5 首；视频列表显示 `渤海小吏`（16 个）并再添加 `reddit`（1 个），分别点进只显示各自内容；重启后列表与缓存保留；全新安装仅注入登录态时两页签均显示独立空状态，不添加音乐即可从视频空状态添加 `reddit` 并进入播放器（进度 0:05，无错误）。
   - 截图：`v010-music-folders.png`、`v010-music-two-folders.png`、`v010-music-folder-detail.png`、`v010-video-folders.png`、`v010-video-two-folders.png`、`v010-fresh-music-empty.png`、`v010-fresh-video-empty.png`、`v010-fresh-video-added.png`。
   - Android JVM 单测 30/30 通过（新增 `LibraryFoldersTest` 4 项）。APK `mcloudmusic-debug-0.10.0.apk`：31,912,180 字节，SHA-256 `c22fd9c926983b61418493d7660c3515ddf8e65fbb123b85a18f884c0454ee68`。
+- **v0.10.1 视频列表封面帧**：
+  - 用户反馈视频列表卡片显示黑色，期望有封面帧。原实现只在目录内找 `cover.*` 图片，`渤海小吏` 等目录没有封面文件时就用黑渐变 + 视频图标占位。
+  - 新增 `QuarkClient.fetchVideoPoster(cookie, fid)`：调用夸克视频预览接口 `file/video/preview`（640×360 WebP/PNG 海报帧），合并 Set-Cookie 并在 401/403/412 时先通过 `resolveLink(force=true)` 刷新一次直链以获得轮转后的 `__puus` 再重试；校验 Content-Type 与大小（≤4 MB）。
+  - 新增 `VideoThumbnails`：按视频 id 哈希缓存到 `filesDir/quark-video-posters/<hash>.img`，仅在可见卡片 `LaunchedEffect` 中按需请求，最多 3 个并发；退出登录时清理。
+  - `VideoCard`：目录 `coverFid` 优先；否则显示加载好的封面帧（Coil `AsyncImage`）；加载中或失败保留原黑色渐变 + 图标占位。
+  - 模拟器实测：`渤海小吏` 列表 16 个视频均显示不同画面帧；首屏可见的 8 张写入缓存，滚动到底后缓存 16 张，无错误。截图：`v0101-video-thumbnails.png`、`v0101-video-thumbnails-more.png`。
+  - Android JVM 单测 30/30 通过。APK `mcloudmusic-debug-0.10.1.apk`：31,912,176 字节，SHA-256 `2dc56f5ec1bb9566f76957639d0440ec02362963fd99943816867ac086e6e7d3`。
 
 **验证**
 

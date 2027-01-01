@@ -478,6 +478,7 @@ object QuarkVideoController {
         val settings = SettingsStore(context)
         settings.videoFolders = emptyList()
         QuarkVideoIndexStore.clear(context)
+        VideoThumbnails.clear(context)
         _state.value = QuarkVideoUiState()
     }
 
