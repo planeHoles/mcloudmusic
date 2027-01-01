@@ -34,6 +34,18 @@ class SettingsStore(context: Context) {
             prefs.edit().putString("quark_root_name", value.trim()).apply()
         }
 
+    var videoRootFid: String
+        get() = prefs.getString("video_root_fid", "") ?: ""
+        set(value) {
+            prefs.edit().putString("video_root_fid", value.trim()).apply()
+        }
+
+    var videoRootName: String
+        get() = prefs.getString("video_root_name", "") ?: ""
+        set(value) {
+            prefs.edit().putString("video_root_name", value.trim()).apply()
+        }
+
     companion object {
         const val SECRET_QUARK_COOKIE = "quark_cookie_v1"
     }

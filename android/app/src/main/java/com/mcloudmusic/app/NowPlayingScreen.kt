@@ -54,12 +54,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+
+internal val LyricsFontFamily = FontFamily(Font(R.font.lxgw_wenkai_medium))
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -109,7 +113,17 @@ internal fun NowPlayingScreen(
     val durationSeconds = maxOf(state.duration / 1000f, 1f)
     val hasLyrics = lines.isNotEmpty()
     val glassBackdrop = rememberGlassBackdrop()
-    Box(modifier = Modifier.fillMaxSize().background(Ink)) {
+    val light = isLightTheme
+    val accentControls = light || isOceanTheme
+    val primaryText = if (light) Color(0xFF111111) else Color.White
+    val secondaryText = primaryText.copy(alpha = 0.66f)
+    val glassForceDark = !light
+    val playSurface = if (accentControls) Accent else Color.White.copy(alpha = 0.92f)
+    val playIconTint = if (accentControls) OnAccent else Color(0xFF111111)
+    val secondaryOrbSurface = if (light) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.10f)
+    val sliderActive = if (accentControls) Accent else Color.White.copy(alpha = 0.92f)
+    val scrimColor = if (light) Color.White else Color(0xFF0A0A0C)
+    Box(modifier = Modifier.fillMaxSize().background(if (light) Color.White else Color.Black)) {
         // When lyrics are shown, the cover becomes the room: blurred, scaled
         // and dimmed with a warm ink scrim so the current line stays readable.
         Box(modifier = Modifier.fillMaxSize().glassBackdropSource(glassBackdrop)) {
@@ -126,7 +140,11 @@ internal fun NowPlayingScreen(
         } else {
             Box(
                 modifier = Modifier.fillMaxSize().background(
-                    Brush.radialGradient(listOf(Color(0xFF232326), Color(0xFF000000))),
+                    if (light) {
+                        Brush.radialGradient(listOf(Color(0xFFECECF0), Color.White))
+                    } else {
+                        Brush.radialGradient(listOf(Color(0xFF232326), Color(0xFF000000)))
+                    },
                 ),
             )
         }
@@ -135,17 +153,21 @@ internal fun NowPlayingScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color(0xFF0A0A0C).copy(alpha = 0.34f),
-                        0.35f to Color(0xFF0A0A0C).copy(alpha = 0.58f),
-                        0.72f to Color(0xFF0A0A0C).copy(alpha = 0.88f),
-                        1f to Color(0xFF0A0A0C).copy(alpha = 0.98f),
+                        0f to scrimColor.copy(alpha = if (light) 0.62f else 0.34f),
+                        0.35f to scrimColor.copy(alpha = if (light) 0.78f else 0.58f),
+                        0.72f to scrimColor.copy(alpha = if (light) 0.92f else 0.88f),
+                        1f to scrimColor.copy(alpha = 0.98f),
                     ),
                 ),
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent))),
+                .background(
+                    Brush.radialGradient(
+                        listOf(if (light) Color.Transparent else Color.White.copy(alpha = 0.05f), Color.Transparent),
+                    ),
+                ),
         )
         }
         Column(
@@ -156,17 +178,17 @@ internal fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onClose, modifier = Modifier.offset(x = (-8).dp)) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White)
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = primaryText)
                 }
-                Text("正在播放", color = Color.White.copy(alpha = 0.74f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("正在播放", color = secondaryText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.weight(1f))
-                Box(modifier = Modifier.liquidGlassPill(glassBackdrop, forceDark = true).clip(RoundedCornerShape(999.dp))) {
+                Box(modifier = Modifier.liquidGlassPill(glassBackdrop, forceDark = glassForceDark).clip(RoundedCornerShape(999.dp))) {
                     Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(if (state.source == SOURCE_QUARK) Accent else Good))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             "夸克网盘 · 直连",
-                            color = Color.White.copy(alpha = 0.88f),
+                            color = primaryText.copy(alpha = 0.88f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -185,7 +207,7 @@ internal fun NowPlayingScreen(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         state.title.orEmpty(),
-                        color = Color.White,
+                        color = primaryText,
                         fontSize = 22.sp,
                         lineHeight = 27.sp,
                         fontWeight = FontWeight.Bold,
@@ -196,7 +218,7 @@ internal fun NowPlayingScreen(
                     Text(
                         listOfNotNull(state.artist?.takeIf { it.isNotBlank() }, state.album?.takeIf { it.isNotBlank() })
                             .joinToString(" · ").ifBlank { "未知艺术家" },
-                        color = Color.White.copy(alpha = 0.68f),
+                        color = secondaryText,
                         fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -222,12 +244,12 @@ internal fun NowPlayingScreen(
                         )
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = Color.Black.copy(alpha = 0.40f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                            color = if (light) Bad.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.40f),
+                            border = BorderStroke(1.dp, if (light) Bad.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.12f)),
                         ) {
                             Text(
                                 "歌词加载失败：$lyricsError",
-                                color = Color(0xFFFFB4AB),
+                                color = if (light) Color(0xFF8E2F25) else Color(0xFFFFB4AB),
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(12.dp),
                             )
@@ -245,9 +267,9 @@ internal fun NowPlayingScreen(
                             shape = RoundedCornerShape(30.dp),
                         )
                         Spacer(Modifier.height(22.dp))
-                        Text("这首歌暂无歌词", color = Color.White.copy(alpha = 0.82f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text("这首歌暂无歌词", color = primaryText.copy(alpha = 0.82f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(6.dp))
-                        Text("这首歌暂时没有可用的歌词", color = Color.White.copy(alpha = 0.48f), fontSize = 12.sp)
+                        Text("这首歌暂时没有可用的歌词", color = secondaryText, fontSize = 12.sp)
                     }
                     else -> LazyColumn(
                         state = listState,
@@ -260,11 +282,12 @@ internal fun NowPlayingScreen(
                             val active = synced && index == currentLine
                             Text(
                                 line.text,
-                                color = if (active) Color.White else Color.White.copy(alpha = if (synced) 0.40f else 0.86f),
-                                fontSize = if (active) 22.sp else if (synced) 16.sp else 17.sp,
-                                lineHeight = if (active) 30.sp else 25.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = if (active) (-0.2).sp else 0.sp,
+                                color = if (active) primaryText else primaryText.copy(alpha = if (synced) (if (light) 0.52f else 0.40f) else 0.86f),
+                                fontFamily = LyricsFontFamily,
+                                fontSize = if (active) 24.sp else if (synced) 17.sp else 19.sp,
+                                lineHeight = if (active) 33.sp else if (synced) 27.sp else 30.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                letterSpacing = if (active) 0.2.sp else 0.35.sp,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -277,12 +300,12 @@ internal fun NowPlayingScreen(
             if (state.error != null) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.Black.copy(alpha = 0.42f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                    color = if (light) Bad.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.42f),
+                    border = BorderStroke(1.dp, if (light) Bad.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.12f)),
                 ) {
                     Text(
                         state.error,
-                        color = Color(0xFFFFB4AB),
+                        color = if (light) Color(0xFF8E2F25) else Color(0xFFFFB4AB),
                         fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     )
@@ -292,7 +315,7 @@ internal fun NowPlayingScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .liquidGlassDock(glassBackdrop, forceDark = true)
+                    .liquidGlassDock(glassBackdrop, forceDark = glassForceDark)
                     .clip(RoundedCornerShape(30.dp)),
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -302,9 +325,9 @@ internal fun NowPlayingScreen(
                         valueRange = 0f..durationSeconds,
                         modifier = Modifier.fillMaxWidth(),
                         colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                            thumbColor = if (accentControls) Accent else Color.White,
+                            activeTrackColor = sliderActive,
+                            inactiveTrackColor = if (light) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f),
                         ),
                         thumb = {
                             Box(
@@ -313,9 +336,19 @@ internal fun NowPlayingScreen(
                                     .liquidGlassOrb(
                                         glassBackdrop,
                                         surface = Color.White.copy(alpha = 0.90f),
-                                        forceDark = true,
+                                        forceDark = glassForceDark,
                                     ),
-                            )
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (accentControls) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(Accent),
+                                    )
+                                }
+                            }
                         },
                         track = { sliderState ->
                             val fraction = (sliderState.value / durationSeconds).coerceIn(0f, 1f)
@@ -323,7 +356,7 @@ internal fun NowPlayingScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
-                                    .liquidGlassTrack(glassBackdrop, forceDark = true),
+                                    .liquidGlassTrack(glassBackdrop, forceDark = glassForceDark),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 Box(
@@ -331,7 +364,7 @@ internal fun NowPlayingScreen(
                                         .fillMaxWidth(fraction)
                                         .fillMaxHeight(0.5f)
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(Color.White.copy(alpha = 0.92f)),
+                                        .background(sliderActive),
                                 )
                             }
                         },
@@ -340,8 +373,8 @@ internal fun NowPlayingScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(formatDuration((state.currentTime / 1000L).toInt()), color = Color.White.copy(alpha = 0.60f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        Text(formatDuration((state.duration / 1000L).toInt()), color = Color.White.copy(alpha = 0.60f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(formatDuration((state.currentTime / 1000L).toInt()), color = primaryText.copy(alpha = 0.60f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(formatDuration((state.duration / 1000L).toInt()), color = primaryText.copy(alpha = 0.60f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     }
                     Spacer(Modifier.height(2.dp))
                     Row(
@@ -353,26 +386,26 @@ internal fun NowPlayingScreen(
                             backdrop = glassBackdrop,
                             onClick = onPrevious,
                             modifier = Modifier.size(52.dp),
-                            surface = Color.White.copy(alpha = 0.10f),
-                            forceDark = true,
+                            surface = secondaryOrbSurface,
+                            forceDark = glassForceDark,
                         ) {
-                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", tint = Color.White, modifier = Modifier.size(32.dp))
+                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", tint = primaryText, modifier = Modifier.size(32.dp))
                         }
                         Spacer(Modifier.width(22.dp))
                         LiquidGlassIconButton(
                             backdrop = glassBackdrop,
                             onClick = onToggle,
                             modifier = Modifier.size(64.dp),
-                            surface = Color.White.copy(alpha = 0.92f),
-                            forceDark = true,
+                            surface = playSurface,
+                            forceDark = glassForceDark,
                         ) {
                             if (state.buffering) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color(0xFF111111), strokeWidth = 2.dp)
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), color = playIconTint, strokeWidth = 2.dp)
                             } else {
                                 Icon(
                                     if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (state.isPlaying) "暂停" else "播放",
-                                    tint = Color(0xFF111111),
+                                    tint = playIconTint,
                                     modifier = Modifier.size(32.dp),
                                 )
                             }
@@ -382,10 +415,10 @@ internal fun NowPlayingScreen(
                             backdrop = glassBackdrop,
                             onClick = onNext,
                             modifier = Modifier.size(52.dp),
-                            surface = Color.White.copy(alpha = 0.10f),
-                            forceDark = true,
+                            surface = secondaryOrbSurface,
+                            forceDark = glassForceDark,
                         ) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", tint = Color.White, modifier = Modifier.size(32.dp))
+                            Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", tint = primaryText, modifier = Modifier.size(32.dp))
                         }
                     }
                 }

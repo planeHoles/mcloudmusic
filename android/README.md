@@ -2,6 +2,8 @@
 
 这是 mcloudmusic 的原生 Android 客户端（Kotlin + Jetpack Compose + Media3）。**v0.8.0 起只保留夸克网盘直连这一条路径**：扫码/短信/Cookie 登录、选择网盘文件夹、建立本地索引、直链播放，专辑目录自带的 `cover.jpg` 与同名 `.lrc` 直接作为封面和同步歌词。
 
+v0.9.0 新增底部「音乐 / 视频」双页签：视频独立选择夸克文件夹、扫描并播放，支持同目录／本地字幕、0.5×–2× 倍速、横竖屏切换。歌词改用内置 LXGW WenKai Lite；正在播放不再强制黑色，白色主题下同样使用浅色玻璃界面。
+
 原先的 Tailscale / 内嵌 tsnet / 私有 Navidrome 曲库路径已经删除：`android/tailnet` Go 模块、`libtailnet.aar`、Auth Key 设置、私有曲库界面与 Android 端 BFF 客户端均已移除。APK 不再包含 `libgojni.so`，体积从约 66 MB 降到约 22.7 MB，不再需要 Mac mini、Tailscale 或系统 VPN。根目录的 PWA/BFF 属于独立的 Web 版本，Android 端不再依赖它。
 
 ## 架构
@@ -75,6 +77,8 @@ Media3 ExoPlayer ← QuarkPlaybackFactory（quark:///<fid>，懒解析直链、
 | `MainActivity.kt` | Quark-only 入口、主题、极简根状态与顶部栏 |
 | `PlayerConnection.kt` / `PlaybackService.kt` | Media3 控制器、后台播放服务 |
 | `LyricsSupport.kt` | LRC 解析、目录 `.lrc` 优先、LRCLIB 回退 |
+| `QuarkVideo.kt` / `VideoScreens.kt` | 视频模型、递归扫描、本地缓存、视频库与独立 ExoPlayer 播放页（字幕/倍速/横竖屏） |
+| `VideoSubtitles.kt` | SRT / WebVTT / ASS-SSA 字幕解析与本地/网盘字幕加载 |
 | `Branding.kt` | Tempo 品牌图标与封面/占位图 |
 | `SettingsStore.kt` / `EncryptedSecretStore.kt` | 主题/夸克目录配置与 Keystore 加密 Cookie |
 
@@ -115,6 +119,17 @@ cd android
 - 登录后路径：用另一次有效登录态（调试 Cookie 注入）进入 App，自动进入文件夹选择器并显示 `music`；选择 `/music` 后首次扫描 1835 首歌曲，进入「资料库」并显示专辑封面。
 - Android JVM 单测 14/14 通过（`ModelsTest` 2、`QuarkModelsTest` 8、`LrcParserTest` 4）。
 - APK：`com.mcloudmusic.app` versionName 0.8.0 / versionCode 13，约 22.7 MB，无 `libgojni.so`、无任何 VPN 权限。
+
+## v0.9.0 验证补充（视频 / 字幕 / 字体 / 白色一致性）
+
+- 真实夸克 `/reddit` 目录扫描到 1 个 MP4（约 7.2 MB）；点开后独立 ExoPlayer 正常播放，进度从 0:01 → 0:05 → … 推进，无播放/HTTP/解码错误。
+- 字幕：当前夸克网盘根目录没有 `.srt/.vtt/.ass` 文件，先用系统文件选择器选择本地 `demo.srt` 验证；界面显示「已匹配字幕 / demo.srt / 字幕 开」，视频画面叠加显示霞鹜文楷字幕文本并与播放时间同步。代码同时支持自动匹配网盘同目录 srt/vtt/ass/ssa。
+- 倍速：菜单列出 0.5×/0.75×/1×/1.25×/1.5×/2×；选择 1.5× 后控件显示 1.5× 并继续播放。
+- 横竖屏：竖屏为 16:9 视频区 + 标题/字幕/控制面板；点「横屏」后 Activity 旋转为 2400×1080，视频铺满、控制条叠加在底部、按钮变为「竖屏」，横屏下字幕仍显示。
+- 白色一致性：晨光主题进入「正在播放」不再变黑，背景为白色柔光模糊封面、深色歌词与白瓷玻璃 dock/按钮；歌词切换为霞鹜文楷，当前句 24sp、其余 17sp。
+- 截图：`v090-music-library-tabs.png`、`v090-video-library.png`、`v090-video-player-portrait.png`、`v090-video-subtitle.png`、`v090-video-landscape.png`、`v090-light-now-playing.png`。
+- Android JVM 单测 21/21 通过（新增 `VideoModelsTest` 3 项、`VideoSubtitleTest` 4 项）。
+- APK：`com.mcloudmusic.app` versionName 0.9.0 / versionCode 14，约 32.3 MB，无 `libgojni.so`、无任何 VPN 权限。
 
 ### 未在模拟器完成的部分（需要真实用户操作）
 

@@ -111,6 +111,8 @@ import java.util.Locale
 @Composable
 internal fun QuarkRoot(
     playerState: PlayerSnapshot,
+    selectedTab: MainTab,
+    onTabSelected: (MainTab) -> Unit,
     onPlay: (List<Song>, Int) -> Unit,
     onTogglePlay: () -> Unit,
     onOpenNowPlaying: () -> Unit,
@@ -177,6 +179,8 @@ internal fun QuarkRoot(
         index = index,
         albums = albums,
         playerState = playerState,
+        selectedTab = selectedTab,
+        onTabSelected = onTabSelected,
         onPlay = onPlay,
         onTogglePlay = onTogglePlay,
         onOpenNowPlaying = onOpenNowPlaying,
@@ -189,7 +193,7 @@ internal fun QuarkRoot(
 }
 
 @Composable
-private fun QuarkLoginScreen(
+internal fun QuarkLoginScreen(
     canGoBack: Boolean,
     onBack: () -> Unit,
     onLoggedIn: (String) -> Unit,
@@ -911,6 +915,8 @@ private fun QuarkLibraryScreen(
     index: QuarkIndex,
     albums: List<QuarkAlbum>,
     playerState: PlayerSnapshot,
+    selectedTab: MainTab,
+    onTabSelected: (MainTab) -> Unit,
     onPlay: (List<Song>, Int) -> Unit,
     onTogglePlay: () -> Unit,
     onOpenNowPlaying: () -> Unit,
@@ -958,7 +964,7 @@ private fun QuarkLibraryScreen(
                     start = 20.dp,
                     end = 20.dp,
                     top = 4.dp,
-                    bottom = if (playerState.title != null) 108.dp else 32.dp,
+                    bottom = if (playerState.title != null) 176.dp else 104.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
@@ -1076,16 +1082,25 @@ private fun QuarkLibraryScreen(
                 }
             }
         }
-        if (playerState.title != null) {
-            LiquidGlassMiniPlayer(
-                state = playerState,
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (playerState.title != null) {
+                LiquidGlassMiniPlayer(
+                    state = playerState,
+                    backdrop = glassBackdrop,
+                    onToggle = onTogglePlay,
+                    onOpen = onOpenNowPlaying,
+                )
+            }
+            LiquidGlassTabBar(
                 backdrop = glassBackdrop,
-                onToggle = onTogglePlay,
-                onOpen = onOpenNowPlaying,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                selected = selectedTab,
+                onSelected = onTabSelected,
             )
         }
     }

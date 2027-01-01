@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
                 intent.removeExtra("dev_quark_cookie")
                 intent.removeExtra("dev_quark_cookie_b64")
                 QuarkLibraryController.reload(this)
+                QuarkVideoController.reload(this)
             }
             val devTheme = intent.getStringExtra("dev_theme")
             if (devTheme != null) {
@@ -248,7 +249,7 @@ private fun MCloudTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     else -> if (this is ContextWrapper) baseContext.findActivity() else null
 }
@@ -256,6 +257,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 private fun MCloudRoot(playerConnection: PlayerConnection) {
     var showNowPlaying by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableStateOf(MainTab.MUSIC) }
     var playerState by remember { mutableStateOf(playerConnection.snapshot()) }
 
     DisposableEffect(playerConnection) {
@@ -279,8 +281,17 @@ private fun MCloudRoot(playerConnection: PlayerConnection) {
             onPrevious = { playerConnection.previous() },
             onSeek = { playerConnection.seekTo(it) },
         )
+        selectedTab == MainTab.VIDEO -> QuarkVideoRoot(
+            playerState = current,
+            selectedTab = selectedTab,
+            onTabSelected = { selectedTab = it },
+            onTogglePlay = { playerConnection.toggle() },
+            onOpenNowPlaying = { showNowPlaying = true },
+        )
         else -> QuarkRoot(
             playerState = current,
+            selectedTab = selectedTab,
+            onTabSelected = { selectedTab = it },
             onPlay = { songs, index -> playerConnection.play(songs, index) },
             onTogglePlay = { playerConnection.toggle() },
             onOpenNowPlaying = { showNowPlaying = true },

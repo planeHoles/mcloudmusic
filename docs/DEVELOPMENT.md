@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，versionName 0.8.0，versionCode 13，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 22.7 MB。
+APK 审计：`com.mcloudmusic.app`，versionName 0.9.0，versionCode 14，minSdk 26，targetSdk 35，v2 debug 签名，无 `libgojni.so`（Tailscale Go 库已删除），无 VPN 权限，约 32.3 MB（32,345,044 字节）。
 
 ### 8.3 模拟器实测
 
@@ -311,6 +311,13 @@ APK 审计：`com.mcloudmusic.app`，versionName 0.8.0，versionCode 13，minSdk
   - 模拟器验证：`pm clear` 后全新启动，真实二维码生成并显示（保存到相册后用 ZXing 解码得到 host `su.quark.cn`、path `/4_eMHBJ`、client_id `532`、ssb `weblogin`、token 32 位）；等待轮询无错误；切到短信登录后 WebView 加载真实夸克短信登录页，手机号/验证码/获取验证码/登录按钮在响应式视口中清晰可见；Cookie 表单正常；点击保存到相册成功写入 `/sdcard/Pictures/mcloudmusic/mcloudmusic_quark_login_*.png`（6178 bytes）。之后用有效登录态（调试 Cookie 注入）验证登录后路径：自动进入文件夹选择器并显示 `music` → 选择 `/music` 扫描 1835 首 → 进入资料库。截图：`v080-login-qr.png`、`v080-login-qr-saved.png`、`v080-login-sms.png`、`v080-login-cookie.png`、`v080-after-login-folders.png`、`v080-library.png`。
   - 不能在模拟器自动完成的部分（已在文档如实标注）：用用户手机夸克 App 实际扫码确认、真实手机号短信验证码发送/登录、已装夸克 App 时的一键跳转（模拟器未装夸克 App）。
   - Android JVM 单测 14/14 通过（`ModelsTest` 2、`QuarkModelsTest` 8、`LrcParserTest` 4）。
+- **v0.9.0 视频播放器 / 字幕 / 歌词字体 / 白色一致性**：
+  - 白色主题一致性：`NowPlayingScreen` 不再强制深色。晨光主题下改为白色柔光模糊封面背景、深色歌词文字、白瓷玻璃 dock/按钮/滑杆（Accent 粉色播放键与进度），暮色/海雾仍保持深色沉浸式风格。
+  - 歌词字体：内置 `res/font/lxgw_wenkai_medium.ttf`（LXGW WenKai Lite v1.530 Medium，SIL OFL 1.1，许可文本 `licenses/LXGW-WENKAI-LITE-OFL.txt`，已写入 `THIRD_PARTY_NOTICES.md`）；歌词当前句 24sp/SemiBold、其余 17sp/Normal。
+  - 视频页签：新增 `QuarkVideo.kt`（`VideoItem`、递归扫描 `QuarkVideoScanner`、`filesDir/quark-video-index.json` 缓存、`QuarkVideoController`）、`VideoScreens.kt`（`MainTab.MUSIC/VIDEO`、底部悬浮玻璃双页签、视频目录选择器、视频库双列卡片、独立 ExoPlayer 播放页）与 `VideoSubtitles.kt`（SRT / WebVTT / ASS-SSA 解析与加载）。视频使用独立的 `videoRootFid` 设置，不复用音乐目录索引；播放页支持同目录字幕自动匹配与本地字幕选择、0.5×/0.75×/1×/1.25×/1.5×/2× 倍速、横竖屏切换、进度拖动和下一个视频。字幕由 Compose 叠加层以霞鹜文楷渲染（修复正则 `\{[^}]*\}` 在 Android ICU 的语法异常）。
+  - 模拟器实测：真实夸克 `/reddit` 目录 7.2 MB MP4 播放成功、进度推进、无播放/HTTP/解码错误；系统文件选择器选择 `demo.srt` 后竖屏与横屏（2400×1080）均正确叠加字幕，切到 1.5× 后控件显示 1.5× 并继续播放；白色主题正在播放页显示浅色玻璃 + 霞鹜文楷歌词；无崩溃。当前网盘目录没有现成字幕文件，同目录字幕自动匹配已实现但未用真实网盘字幕文件实测。
+  - 截图（本机 `artifacts/android/`，不入 Git）：`v090-music-library-tabs.png`、`v090-video-library.png`、`v090-video-player-portrait.png`、`v090-video-subtitle.png`、`v090-video-landscape.png`、`v090-light-now-playing.png`。
+  - Android JVM 单测 21/21 通过（新增 `VideoModelsTest` 3 项、`VideoSubtitleTest` 4 项）。APK `mcloudmusic-debug-0.9.0.apk`：32,345,044 字节，SHA-256 `72fe99f54e4e0eabf41394ddd3fe8926fdc9469349094c9dc8997eb98f637362`。
 
 **验证**
 

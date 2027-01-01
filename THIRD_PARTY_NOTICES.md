@@ -22,6 +22,14 @@ powered by Backdrop from AndroidLiquidGlass:
 - License: Apache License 2.0 (same license text as above)
 - Used for generating the Quark login QR code bitmap in `QuarkScreens.kt`.
 
+## LXGW WenKai Lite
+
+- Project: <https://github.com/lxgw/LxgwWenKai-Lite>
+- Font: `LXGWWenKaiLite-Medium.ttf` (v1.530), bundled as `res/font/lxgw_wenkai_medium.ttf`
+- License: SIL Open Font License 1.1
+- Used as the lyric font in Now Playing. Full license text:
+  [`licenses/LXGW-WENKAI-LITE-OFL.txt`](licenses/LXGW-WENKAI-LITE-OFL.txt)
+
 ## Tempo
 
 The Android launcher icon and in-app brand mark are copied from Tempo:

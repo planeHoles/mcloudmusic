@@ -353,6 +353,7 @@ object QuarkLibraryController {
         settings.quarkCookie = cookie
         QuarkRuntime.cookie = cookie
         _state.update { it.copy(cookie = cookie, error = null) }
+        QuarkVideoController.reload(context)
         if (_state.value.rootFid.isNotBlank()) {
             startScan(force = true)
         }
@@ -399,6 +400,7 @@ object QuarkLibraryController {
         QuarkRuntime.cookie = ""
         QuarkRuntime.client.invalidateAll()
         _state.value = QuarkUiState()
+        QuarkVideoController.logout(context)
     }
 
     private fun startScan(force: Boolean) {
