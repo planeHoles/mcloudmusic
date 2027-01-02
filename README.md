@@ -58,6 +58,7 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
 
 - 底部悬浮玻璃双页签「音乐 / 视频」；视频有自己的文件夹列表与缓存索引
 - **自动封面帧**：通过夸克视频预览接口按需获取 640×360 海报帧并本地缓存，列表不再只是黑色占位
+- **竖屏视频自适应（手机竖屏优化）**：读取夸克 `video_width / video_height` 与旋转标记写入视频索引；手机竖屏下播放竖屏视频时自动进入全屏沉浸式布局（全屏画面 + 自动隐藏的叠加控制层），不再被塞进 16:9 小框。播放器还会用实时 `VideoSize` 兜底，旧缓存没有宽高时也能识别竖屏。横屏视频保持原有“16:9 画面 + 下方信息/控制”布局；手动横屏、按住 2×、字幕、倍速与控制层自动隐藏全部保留
 - **视频删除**：与歌曲统一为**长按水波纹**手势：在视频库长按卡片约 0.7 秒，水波纹扩散并显示「继续按住 / 松手删除」；达到时长后松手弹出确认框，确认后**同时移出视频列表并永久删除夸克网盘原文件**。短按正常进入播放，提前松手或手指移出取消；播放页的按住 2× 快进不受影响
 - 独立 ExoPlayer 视频播放页：竖屏 16:9 视频区 + 播放控制面板，横屏全屏
 - 字幕：自动匹配同目录 `srt / vtt / ass / ssa`，也可从系统文件选择器选择本地字幕；Compose 叠加层渲染
@@ -143,6 +144,10 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
   <img src="docs/screenshots/12-song-longpress-ripple.png" width="280" alt="歌曲长按水波纹删除" /><br />
   <sub><b>歌曲删除</b> · 歌曲行同样长按约 0.7 秒触发水波与「松手删除」，提示文字完整位于独立胶囊内</sub>
 </p>
+<p align="center">
+  <img src="docs/screenshots/13-portrait-video-fullscreen.png" width="280" alt="竖屏视频全屏沉浸式播放" /><br />
+  <sub><b>竖屏视频自适应</b> · 手机竖屏下 X-Video 等竖屏素材自动全屏沉浸播放，控制层叠加显示并自动隐藏</sub>
+</p>
 
 ## 快速开始
 
@@ -171,7 +176,7 @@ APK 使用 debug keystore 签名（便于个人侧载与覆盖升级）。如需
 ### 4. 播放
 
 - **音乐**：点歌曲开始播放，底部迷你播放器可进入「正在播放」；返回键会回到原来所在的文件夹/专辑
-- **视频**：点视频进入播放页；竖屏看详情/字幕/进度，点「横屏」全屏；按住画面 2× 快进，松开恢复
+- **视频**：点视频进入播放页；竖屏视频在手机竖屏下自动全屏沉浸播放，横屏视频保持 16:9 画面 + 下方信息/字幕/进度；点「横屏 / 竖屏」手动旋转；按住画面 2× 快进，松开恢复
 - **听歌识曲**：长按桌面 QuarkMedia 图标，点「听歌识曲」；把手机靠近正在播放的音乐，应用会在聆听过程中提前尝试识别，通常几秒出结果，未命中最多继续听到约 10 秒
 
 ### 5. 删除歌曲 / 视频
@@ -204,7 +209,7 @@ cd android
 - Debug：`android/app/build/outputs/apk/debug/app-debug.apk`
 - Release：`android/app/build/outputs/apk/release/app-release.apk`
 
-当前版本：`v0.16.0` / `versionCode 29`。Release 体积 **9,237,178 字节（约 9.24 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
+当前版本：`v0.17.0` / `versionCode 30`。Release 体积 **9,237,178 字节（约 9.24 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
 
 ## 为什么是 Cloud-native
 
@@ -254,11 +259,11 @@ RecognizerActivity（桌面长按「听歌识曲」快捷方式）
 
 ### 工程数据
 
-- Android JVM 单测：**45/45** 通过（`ModelsTest`、`QuarkModelsTest`、`LrcParserTest`、`VideoModelsTest`、`VideoSubtitleTest`、`QuarkRangeTest`、`LibraryFoldersTest`、`SongRecognizerTest`、`MusicTagTest`；其中 `QuarkRangeTest` 新增 Content-Range 总长解析测试）
+- Android JVM 单测：**47/47** 通过（`ModelsTest`、`QuarkModelsTest`、`LrcParserTest`、`VideoModelsTest`、`VideoSubtitleTest`、`QuarkRangeTest`、`LibraryFoldersTest`、`SongRecognizerTest`、`MusicTagTest`；其中 `VideoModelsTest` 新增视频宽高解析、旋转方向判定与索引往返测试，`QuarkRangeTest` 含 Content-Range 总长解析测试）
 - 听歌识曲测试：`SongRecognizerTest` 6/6（含与上游一致的指纹长度/hash 基准、头部格式、静音无峰值、重采样音高、响应解析）；仪器/模拟器流程验证了长按快捷方式菜单、权限弹窗、聆听、识别请求与「没有听清」结果
 - Android 仪器测试：`FfmpegSupportTest`（FFmpeg 加载 + DTS/DTS-HD/AC3/EAC3/TrueHD/AAC/FLAC/MP3 格式支持）、`PlaybackServiceTest`（MediaSession + ExoPlayer + 循环 HTTP WAV）通过
 - 模拟器冷启动（`am start -W`，同 AVD）：debug v0.10.4 中位数 657 ms → release v0.11.0 中位数 **259 ms**（约 2.5×，仅代表模拟器冷启动指标）
-- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.24 MB（9,237,178 字节，v0.16.0：FFmpeg 音频软解 + 听歌识曲 + ID3/网易云歌词 + 视频控制层自动隐藏 + MP3 时间轴修复 + 歌曲/视频统一长按水波纹删除）**
+- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.24 MB（9,237,178 字节，v0.17.0：FFmpeg 音频软解 + 听歌识曲 + ID3/网易云歌词 + 视频控制层自动隐藏 + MP3 时间轴修复 + 歌曲/视频统一长按水波纹删除 + 手机竖屏视频全屏自适应）**
 
 ## 项目结构
 
@@ -266,7 +271,7 @@ RecognizerActivity（桌面长按「听歌识曲」快捷方式）
 .
 ├── android/                       Android 原生 App（主项目）
 │   ├── app/src/main/java/...      Kotlin 源码
-│   ├── app/src/test/...           JVM 单元测试（45 项）
+│   ├── app/src/test/...           JVM 单元测试（47 项）
 │   ├── app/src/androidTest/...    Android 仪器测试
 │   ├── app/proguard-rules.pro      Release R8 规则
 │   └── README.md                  Android 详细开发/验证记录
@@ -310,7 +315,7 @@ RecognizerActivity（桌面长按「听歌识曲」快捷方式）
 
 ## English
 
-**QuarkMedia** is a minimal, cloud-native Android music & video player that streams directly from your Quark Drive. Mobile data is cheap; phone storage is precious. Media files are never downloaded—only small metadata indexes and on-demand artwork/subtitle caches are kept locally. No NAS, no desktop server, no VPN. Just a clean Apple-inspired glass UI, multi-folder music and video libraries, synchronized lyrics, video subtitles, 0.5×–2× playback, press-and-hold 2× fast-forward, and DTS/AC3/TrueHD software audio fallback. Both song rows and video cards use the same hold-to-delete gesture: hold for about 0.7 seconds to trigger a swaying water ripple and the delete prompt, release after it fills to open the single permanent-delete confirmation; both remove the list entry and permanently delete the Quark Drive file, while removing a folder only clears local state. Long-press the app icon for **Shazam-powered song recognition**. Licensed MIT for original code; the bundled Jellyfin FFmpeg decoder is GPL-3.0 and the ported song-recognizer code is GPL-3.0-or-later.
+**QuarkMedia** is a minimal, cloud-native Android music & video player that streams directly from your Quark Drive. Mobile data is cheap; phone storage is precious. Media files are never downloaded—only small metadata indexes and on-demand artwork/subtitle caches are kept locally. No NAS, no desktop server, no VPN. Just a clean Apple-inspired glass UI, multi-folder music and video libraries, synchronized lyrics, video subtitles, 0.5×–2× playback, press-and-hold 2× fast-forward, and DTS/AC3/TrueHD software audio fallback. Portrait videos now automatically use a fullscreen immersive layout on a phone held upright (with runtime video-size fallback for old caches), while landscape videos keep the original 16:9 card layout. Both song rows and video cards use the same hold-to-delete gesture: hold for about 0.7 seconds to trigger a swaying water ripple and the delete prompt, release after it fills to open the single permanent-delete confirmation; both remove the list entry and permanently delete the Quark Drive file, while removing a folder only clears local state. Long-press the app icon for **Shazam-powered song recognition**. Licensed MIT for original code; the bundled Jellyfin FFmpeg decoder is GPL-3.0 and the ported song-recognizer code is GPL-3.0-or-later.
 
 <div align="center">
   <sub>QuarkMedia · 把云盘当硬盘，把手机还给生活。</sub>

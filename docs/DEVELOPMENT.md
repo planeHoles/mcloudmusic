@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.16.0，versionCode 29，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.24 MB（9,237,178 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
+APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.17.0，versionCode 30，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.24 MB（9,237,178 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
 
 ### 8.3 模拟器实测
 
@@ -458,3 +458,11 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.16
 - **文字与动效（`HoldDeleteUi.kt`）**：提示胶囊居中，圆角 999dp、深色背景 `0xCC0A141C`、1dp 白色 30% 描边、水平 18dp/垂直 9dp 内边距；图标 18dp、文字 14sp SemiBold、letterSpacing 0.2sp、`maxLines=1`、`softWrap=false`；进度 >0.35 淡入，达到 1.0 显示「松手删除」（之前「继续按住」）。水波包含蓝色水膜、径向光斑、三圈循环扩散圆环，并新增两条由 `rippleTime` 驱动的正弦摆动水波线；中心高度 48%，长按期间轻微缩放。
 - **验证/视频**：隔离 qmtest 使用本地演示音乐目录（5 首演示歌曲 + 缓存封面）和真实 reddit 视频目录；安装最终 Release v0.16.0 录制 `artifacts/android/QuarkMedia-v0.16.0-delete-ripple-demo.mp4`（720x1600，13.39s，2,322,263 字节，5Mbps，`screenrecord --time-limit 17`）。抽帧确认歌曲水波+「松手删除」（4.0s）→ 单一确认框（4.7s）→ 视频水波+「松手删除」（11.5s）→ 确认框（12.5s）；只点取消，没有删除演示数据；无 FATAL/SIGSEGV。短按视频卡片仍打开播放器，播放页 2× 不变。新截图 `docs/screenshots/10-video-longpress-ripple.png`、`docs/screenshots/12-song-longpress-ripple.png`。
 - **构建**：clean worktree 基于 HEAD `82d929e`；JVM **45/45**；Release v0.16.0 / versionCode 29：**9,237,178 字节（约 9.24 MB）**，SHA-256 `ffc8af0649c87e28496d2590ab48d8b199aecf85c2adc3902d12e729dc24e6dc`。
+
+## v0.17.0 手机竖屏视频自适应
+
+- **问题**：用户指出 X-Video 下部分视频明显适合竖屏观看，旧播放器在手机竖屏仍固定 16:9 横向画框 + FIT，导致竖屏素材显示很小。查询真实 X-Video 元数据：`video_width/video_height` 为 720×1280 和 720×862（均为竖屏）。
+- **元数据**：`QuarkItem` 增加 `videoWidth/videoHeight/videoRotation` 并从 `video_width/video_height/video_rotate` 解析（`-1` 规范化为 0）；`VideoItem` 增加同名字段与 `isPortraitVideo`；`buildVideoItems` 透传；`VideoIndex` JSON 读写兼容旧缓存（缺字段默认 0）。新增 `isPortraitVideoSize(width,height,rotationDegrees)`，支持 90/270 旋转交换宽高、非法尺寸返回 false。
+- **播放器**：`VideoPlayerScreen` 增加 `playerPortraitVideo`，从 ExoPlayer 轮询 `videoSize` 实时判定并优先使用，未就绪时回退索引元数据；手机竖屏且视频为竖屏（或手机横屏）时进入全屏沉浸式分支（全屏 PlayerSurface + 叠加自动隐藏控制层/标题/字幕/进度/按钮，缓冲 spinner）。旋转 chip 传实际 `landscape` 方向（竖屏显示「横屏」）；全屏竖屏字幕左右 18dp、底部间距随控制层 148dp/32dp 动画；横屏视频在手机竖屏仍保持原 16:9 + 信息/字幕/进度布局。播放页 2× 长按、倍速、字幕、控制层自动隐藏均保留。
+- **实测（qmtest，真实夸克 X-Video / 电影目录）**：X-Video 缓存写入 720×1280、720×862；播放两个竖屏视频均自动全屏沉浸式，控制层显示时底部有进度/暂停/无字幕/1×/横屏，约 3 秒后自动隐藏；手动移除缓存宽高后仍通过播放器实时 `videoSize` 全屏；1920×1080 电影在手机竖屏保持原 16:9 布局；旋转「横屏」正常、返回后竖屏全屏；无 FATAL/SIGSEGV/PlaybackException。截图 `docs/screenshots/13-portrait-video-fullscreen.png`、`14-portrait-video-clean.png`。
+- **测试/构建**：`VideoModelsTest` 新增宽高解析/旋转/索引往返测试，JVM **47/47**；clean worktree HEAD `1025e16`；Release v0.17.0 / versionCode 30：**9,237,178 字节（约 9.24 MB）**，SHA-256 `c77e129d498e4adab0769b55b9cbb9cf28b34222187df05f7adf9deb5795113b`；最终 Release 已在模拟器复验真实 X-Video 竖屏全屏播放。

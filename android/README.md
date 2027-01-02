@@ -419,3 +419,25 @@ cd android
 - **构建与产物**
   - clean worktree 基于 HEAD `82d929e`；`./gradlew :app:testDebugUnitTest :app:assembleRelease` 通过；JVM **45/45**。
   - Release：`artifacts/android/QuarkMedia-release-0.16.0.apk`，**9,237,178 字节（约 9.24 MB）**，SHA-256 `ffc8af0649c87e28496d2590ab48d8b199aecf85c2adc3902d12e729dc24e6dc`，`versionName 0.16.0 / versionCode 29`，`application-label: QuarkMedia`。
+
+## v0.17.0 手机竖屏视频自适应（X-Video 竖屏素材全屏沉浸播放）
+
+- **问题**：X-Video 下视频实际是竖屏素材（API 返回 `video_width/video_height` 如 720×1280、720×862），旧播放器在手机竖屏时仍固定使用 16:9 横向画框 + `RESIZE_MODE_FIT`，竖屏视频只占中间一小块，明显不适合手机观看。
+- **元数据**
+  - `QuarkItem` 新增 `videoWidth`、`videoHeight`、`videoRotation`；`parseQuarkItem()` 从 `video_width/video_height/video_rotate`（兼容 `width/height/rotate`）解析，`video_rotate=-1` 规范化为 0。
+  - `VideoItem` 新增 `videoWidth/videoHeight/videoRotation` 与 `isPortraitVideo` 计算属性；`buildVideoItems()` 透传；`VideoIndex.toJson()` / `parseVideoIndex()` 持久化这些字段（旧缓存缺字段默认 0，不破坏兼容）。
+  - `isPortraitVideoSize(width, height, rotationDegrees)` 纯函数：宽高非法返回 false；旋转 90/270 时交换宽高后再判断；`VideoItem.isPortraitVideo` 与播放器运行时识别共用。
+- **播放器布局（`VideoPlayerScreen`）**
+  - 新增 `playerPortraitVideo` 状态，轮询中读取 ExoPlayer `videoSize`，用 `isPortraitVideoSize(..., unappliedRotationDegrees)` 计算；优先使用播放器实时结果，未就绪时回退到索引元数据，旧缓存也能在起播后自动切换。
+  - 手机竖屏且视频为竖屏（或手机横屏）时进入全屏沉浸式分支：`PlayerSurface(fillMaxSize)` + 顶部叠加标题/返回 + 底部叠加进度/播放/字幕/倍速/旋转控制层；控制层仍按 3 秒自动隐藏、轻点切换；手势层避开上下控制区；全屏分支补充缓冲 spinner。
+  - 旋转按钮在分支内传入实际方向 `landscape = landscape`（不再硬编码 true），竖屏竖屏视频仍显示「横屏」；横屏旋转回来显示「竖屏」。
+  - 全屏竖屏下字幕左右 padding 18dp（横屏仍 120dp），底部间距随控制层显示 148dp/32dp 动画；横屏视频在手机竖屏仍走原 16:9 + 信息/字幕/进度布局。
+- **实测（隔离 qmtest / emulator-5556，真实夸克 X-Video 与电影目录）**
+  - X-Video 扫描缓存确认写入 `videoWidth/videoHeight`：720×1280、720×862。
+  - 播放 X-Video 两个竖屏视频：手机竖屏自动全屏沉浸式，画面占满宽度；控制层显示时底部有 0:01 / 1:19、暂停、无字幕、1×、横屏；4 秒后控制层自动隐藏，仅剩完整竖屏画面（截图 `docs/screenshots/13-portrait-video-fullscreen.png`、`14-portrait-video-clean.png`）。
+  - 旧缓存兼容：手动从 X-Video 索引移除 `videoWidth/videoHeight` 后重启播放，仍通过播放器实时 `videoSize` 进入全屏竖屏布局。
+  - 横屏回归：`电影` 目录 1920×1080 视频在手机竖屏保持原布局（顶部「视频」返回栏 + 16:9 画面 + 标题/大小/字幕/进度/控制），未被误判为竖屏。
+  - 旋转：竖屏全屏竖屏视频点击「横屏」正常切到横屏全屏（竖屏视频居中显示）；返回后恢复竖屏全屏。无 FATAL/SIGSEGV/PlaybackException。
+- **测试/构建**
+  - `VideoModelsTest` 新增宽高解析/`video_rotate=-1` 规范化/索引往返测试、旋转 90/270/180 与非法宽高判定测试；JVM **47/47** 通过。
+  - clean worktree 基于 HEAD `1025e16`；Release `artifacts/android/QuarkMedia-release-0.17.0.apk`：**9,237,178 字节（约 9.24 MB）**，SHA-256 `c77e129d498e4adab0769b55b9cbb9cf28b34222187df05f7adf9deb5795113b`，`versionName 0.17.0 / versionCode 30`；已安装最终 Release 复验真实 X-Video 竖屏视频全屏播放。
