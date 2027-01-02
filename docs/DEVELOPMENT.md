@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.15.0，versionCode 28，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.24 MB（9,241,258 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
+APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.16.0，versionCode 29，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.24 MB（9,237,178 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
 
 ### 8.3 模拟器实测
 
@@ -449,3 +449,12 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.15
 - **统一确认**：删除弹窗只保留一个「彻底删除」+ 取消，同时从列表和网盘永久删除原文件；不再提供“仅从列表移除”。强调色为柔和暖橙，非红色覆盖层。
 - **实测（隔离 qmtest / emulator-5556，debug v0.15.0）**：真实 MP3 时长 `0:17 / 3:46` → `0:27 / 3:46`；歌曲左右滑动水滴玻璃与单一确认成功，确认后 CLI 查网盘文件消失；视频长按 1.4s 截到水波纹与「松手删除」，松手弹确认，短按正常打开播放器；移除视频目录后 CLI 确认网盘测试文件仍在；四种样式菜单可切换且默认 ✓水滴聚焦，切换/恢复均持久化；重构后无 SIGSEGV/FATAL；所有临时测试文件与测试目录已清理（第三方 API 搜索 0 结果），未删除真实媒体。
 - **构建**：clean worktree 基于 HEAD `27e4367`，JVM **45/45**；Release v0.15.0 / versionCode 28：**9,241,258 字节（约 9.24 MB）**，SHA-256 `747a238cf8589d012edfcf9766eb2b2cf86b06c391fc336064910a4ce8bcb003`。截图：`docs/screenshots/10-video-longpress-ripple.png`、`docs/screenshots/11-delete-style-options.png`。
+
+## v0.16.0 歌曲与视频统一长按水波纹删除（移除四种滑动玻璃）
+
+- **变更**：用户反馈歌曲滑动玻璃效果不理想，要求歌曲也改为长按触发水波晃动并出现删除字样；移除原先四种滑动删除特效；注意文字布局；录制效果视频。
+- **移除滑动删除**：`SwipeDeleteUi.kt` 重命名为 `DeleteConfirmUi.kt`，仅保留统一确认框/状态/弹窗宿主；删除 `SwipeDeleteBox`、`SwipeDeleteOverlayHost`、`SwipeGlassStyle`（CLEAR/SHIMMER/FROST/DROP）、四个 backdrop 玻璃 modifier 及样式状态/解析/调试覆盖；删除 `SettingsStore.deleteGlassStyle`、`FolderListScreens` 的「歌曲删除动效…」菜单与样式弹窗、`MainActivity` 的 `dev_swipe_style`。
+- **歌曲长按**：`QuarkScreens.kt` 搜索行、歌曲列表行、专辑行全部改用 `HoldToDeleteRippleBox`；`QuarkTrackRow`/`QuarkAlbumTrackRow` 移除自身 clickable/onClick，短按由外层统一调用播放；移除 `SwipeDeleteOverlayHost`。长按约 700ms 后松手弹单一「彻底删除」确认框；短按播放、提前松手/移出取消。视频继续使用同一长按组件，状态命名同步为 `rememberDeleteState()`/`DeleteDialogHost`。
+- **文字与动效（`HoldDeleteUi.kt`）**：提示胶囊居中，圆角 999dp、深色背景 `0xCC0A141C`、1dp 白色 30% 描边、水平 18dp/垂直 9dp 内边距；图标 18dp、文字 14sp SemiBold、letterSpacing 0.2sp、`maxLines=1`、`softWrap=false`；进度 >0.35 淡入，达到 1.0 显示「松手删除」（之前「继续按住」）。水波包含蓝色水膜、径向光斑、三圈循环扩散圆环，并新增两条由 `rippleTime` 驱动的正弦摆动水波线；中心高度 48%，长按期间轻微缩放。
+- **验证/视频**：隔离 qmtest 使用本地演示音乐目录（5 首演示歌曲 + 缓存封面）和真实 reddit 视频目录；安装最终 Release v0.16.0 录制 `artifacts/android/QuarkMedia-v0.16.0-delete-ripple-demo.mp4`（720x1600，13.39s，2,322,263 字节，5Mbps，`screenrecord --time-limit 17`）。抽帧确认歌曲水波+「松手删除」（4.0s）→ 单一确认框（4.7s）→ 视频水波+「松手删除」（11.5s）→ 确认框（12.5s）；只点取消，没有删除演示数据；无 FATAL/SIGSEGV。短按视频卡片仍打开播放器，播放页 2× 不变。新截图 `docs/screenshots/10-video-longpress-ripple.png`、`docs/screenshots/12-song-longpress-ripple.png`。
+- **构建**：clean worktree 基于 HEAD `82d929e`；JVM **45/45**；Release v0.16.0 / versionCode 29：**9,237,178 字节（约 9.24 MB）**，SHA-256 `ffc8af0649c87e28496d2590ab48d8b199aecf85c2adc3902d12e729dc24e6dc`。
