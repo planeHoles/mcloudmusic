@@ -760,6 +760,7 @@ private fun VideoPlayerScreen(
     var controlsVisible by remember(video.id) { mutableStateOf(true) }
     var controlsInteraction by remember(video.id) { mutableIntStateOf(0) }
     var speedMenuOpen by remember(video.id) { mutableStateOf(false) }
+    var titleMarqueeRevealMs by remember(video.id) { mutableIntStateOf(0) }
     var playerPortraitVideo by remember(video.id) { mutableStateOf<Boolean?>(null) }
     val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -857,11 +858,19 @@ private fun VideoPlayerScreen(
         controlsInteraction,
         speedMenuOpen,
         holdingFast,
+        titleMarqueeRevealMs,
     ) {
         if (!controlsVisible || !playing || ended || buffering || error != null || speedMenuOpen || holdingFast) {
             return@LaunchedEffect
         }
-        delay(VIDEO_CONTROLS_AUTO_HIDE_MS)
+        // Give an overflowing filename enough time to scroll into view before
+        // the title/controls fade away; normal titles keep the 3 second delay.
+        val hideDelay = if (titleMarqueeRevealMs > 0) {
+            titleMarqueeRevealMs.toLong().coerceAtLeast(VIDEO_CONTROLS_AUTO_HIDE_MS)
+        } else {
+            VIDEO_CONTROLS_AUTO_HIDE_MS
+        }
+        delay(hideDelay)
         if (controlsVisible && exoPlayer.isPlaying && !holdingFast && !speedMenuOpen) {
             controlsVisible = false
         }
@@ -945,7 +954,16 @@ private fun VideoPlayerScreen(
                 Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White) }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(video.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        LedMarqueeText(
+                            text = video.title,
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.fillMaxWidth(),
+                            onMarqueeStateChanged = { overflowing, revealMillis ->
+                                titleMarqueeRevealMs = if (overflowing) revealMillis else 0
+                            },
+                        )
                         Text(video.collection, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -1049,7 +1067,18 @@ private fun VideoPlayerScreen(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(video.title, color = Warm, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+                LedMarqueeText(
+                    text = video.title,
+                    color = Warm,
+                    fontSize = 24.sp,
+                    lineHeight = 29.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                    modifier = Modifier.fillMaxWidth(),
+                    onMarqueeStateChanged = { overflowing, revealMillis ->
+                        titleMarqueeRevealMs = if (overflowing) revealMillis else 0
+                    },
+                )
                 Text(
                     listOf(video.collection, video.suffix, formatFileSize(video.sizeBytes).takeIf { it.isNotBlank() }).filterNotNull().joinToString(" · "),
                     color = Muted,

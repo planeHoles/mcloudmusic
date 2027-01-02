@@ -218,15 +218,14 @@ internal fun NowPlayingScreen(
                 )
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        displayTitle,
+                    LedMarqueeText(
+                        text = displayTitle,
                         color = primaryText,
                         fontSize = 22.sp,
                         lineHeight = 27.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.3).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
                         listOfNotNull(displayArtist?.takeIf { it.isNotBlank() }, displayAlbum?.takeIf { it.isNotBlank() })
