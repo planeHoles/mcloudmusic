@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.18.0，versionCode 31，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.24 MB（9,237,178 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
+APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.19.0，versionCode 32，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.24 MB（9,237,178 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
 
 ### 8.3 模拟器实测
 
@@ -474,3 +474,12 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.18
 - **接入**：`NowPlayingScreen` 的 `displayTitle`、`VideoPlayerScreen` 全屏顶部标题（17sp SemiBold）与竖屏大标题（24sp Bold）均改用 `LedMarqueeText`。`VideoPlayerScreen` 新增 `titleMarqueeRevealMs`，`LaunchedEffect` 自动隐藏延迟改为溢出时 `max(3000, revealMillis)`，确保控制层不会在文件名滚完前消失；普通标题仍 3 秒隐藏；暂停/结束/缓冲/出错、倍速菜单、按住 2× 逻辑不变。
 - **实测（qmtest，真实可播放素材 + 本地缓存长标题）**：真实 1920×1080 电影竖屏大标题在 1.2/4/8/10.4s 帧中依次显示开头→中段→后段→完整末尾，控制层约 11s 才隐藏；真实 X-Video 720×1280 全屏顶部标题 1.2/4/10s 帧显示开头→中段→后半段，控制层约 12s 后隐藏；真实 FLAC（玖月奇迹《中国范儿》）在「正在播放」中长标题先显示开头，3s/5s 帧显示滚动后的尾部“歌名跑马灯测试特别纪念版）”，随后回滚到开头循环；最终 Release v0.18.0 复验音乐跑马灯首帧/末尾帧通过。无 FATAL/SIGSEGV/PlaybackException；未修改云端真实文件名。
 - **构建**：clean worktree HEAD `ba703e1`；JVM **47/47**；Release v0.18.0 / versionCode 31：**9,237,178 字节（约 9.24 MB）**，SHA-256 `b50932f8260b2c9775351569bab5c8d8c9ee159bf4dddbfde90c6ac01b23953d`。
+
+## v0.19.0 列表标题选中才走马灯
+
+- **需求澄清**：用户指出需要走马灯的是视频库列表界面；并明确“选中才走马灯”，不能所有卡片同时滚动。
+- **组件**：`LedMarqueeText` 新增 `scrolling: Boolean = true`；未选中时返回普通 `Text(maxLines=1, overflow=Ellipsis)`、不启动动画；选中/播放页才执行完整测量与循环滚动。播放页标题默认仍 `scrolling=true`。
+- **视频库**：`VideoLibraryScreen` 新增 `selectedVideoId`；卡片初次点击选中（封面 2dp Accent 描边、标题/合集 Accent、缩略图「再点播放」、计数行「已选中 · 再点一次播放」），此时 `VideoCard(selected=true)` 的标题与合集才滚动；再次点击选中卡片才进入播放；点击其他卡片切换；搜索输入清空选中。顶部文件夹名增加 `titleSelected`，点击标题切换选中/Accent/滚动；音乐库顶部同样。
+- **音乐库/专辑页**：两处新增 `selectedTrackId`；点击歌曲行先选中（Accent 背景+1dp 描边、标题 Accent 并滚屏、右侧「再点播放」），再点已选中行才播放；未选中标题省略；切换选中会停止上一项；搜索输入清空选中。正在播放 active 的 GraphicEq 保留，可与选中并存。
+- **实测（qmtest，真实 1920×1080 视频 + 真实 FLAC，长文件夹名/长标题/长合集名为本地缓存测试值）**：视频库初始所有标题单行省略无动画；点选后橙色描边+「再点播放」+标题与合集名在 1s/3s 帧滚动；再点选中卡成功进入播放器；点击顶部文件夹名后变 Accent 并滚动。音乐库初始标题省略；选中后该行高亮+「再点播放」+标题滚到完整末尾，其他行静止；再点选中行开始播放（正在播放+迷你播放器暂停）。最终 Release v0.19.0 安装到模拟器复验视频库选中态通过；无 FATAL/SIGSEGV/PlaybackException。
+- **构建**：HEAD `e7d768b`；JVM **47/47**；Release v0.19.0 / versionCode 32：**9,237,178 字节（约 9.24 MB）**，SHA-256 `ae4537337f8767bd97ef579492f334f125626c817d7fbfb9c685ba5014b4c95b`。

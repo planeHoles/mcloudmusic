@@ -51,7 +51,7 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
 - **真实总时长**：无 Xing/VBRI 时长头的 CBR MP3（如 U 盘合集）通过资源总大小估算时长，在「正在播放」显示真实总时长并正常推进
 - 封面与歌词：优先使用目录内 `cover.*` 与同名 `.lrc`；若文件夹没有封面/歌词（如「U盘车载专用」这类合集），自动解析 MP3 的 ID3v2 标签：标题/歌手/专辑、内嵌 APIC 封面（同目录共享缓存、并发限流+失败重试）与 USLT 歌词；兼容「歌手 - 歌名」「歌手-歌名」「歌名--歌手」文件名与字段颠倒，歌词按 **网易云歌词 → LRCLIB** 顺序匹配（清洗 Live/Remix/音质描述括号，严格校验规范化歌名与歌手避免同名错配；纯音乐/DJ 混音/有声节目等无歌词曲目显示“暂无歌词”）
 - 沉浸式「正在播放」：模糊封面背景、同步歌词、白瓷玻璃控制栏、暮色/晨光两套主题
-- **长歌名 LED 跑马灯**：「正在播放」标题超出宽度时先停留显示开头，再匀速向左滚动展示完整歌名，停顿后回滚到开头循环；短标题保持静止，不换行、不省略
+- **长歌名 LED 跑马灯**：「正在播放」标题超出宽度时先停留显示开头，再匀速向左滚动展示完整歌名，停顿后回滚到开头循环；短标题保持静止。歌曲列表/专辑页默认仍为单行省略，**点一下歌曲行选中**（高亮 + 「再点播放」）后才开始走马灯，再点一次才播放；未选中项不滚动
 - 后台播放、MediaSession 通知栏/锁屏控制
 - **系统默认字体**（安装包不内置字体，不额外占体积）
 
@@ -60,7 +60,7 @@ QuarkMedia 因此选择了另一条路：**云盘就是数据源，手机只做�
 - 底部悬浮玻璃双页签「音乐 / 视频」；视频有自己的文件夹列表与缓存索引
 - **自动封面帧**：通过夸克视频预览接口按需获取 640×360 海报帧并本地缓存，列表不再只是黑色占位
 - **竖屏视频自适应（手机竖屏优化）**：读取夸克 `video_width / video_height` 与旋转标记写入视频索引；手机竖屏下播放竖屏视频时自动进入全屏沉浸式布局（全屏画面 + 自动隐藏的叠加控制层），不再被塞进 16:9 小框。播放器还会用实时 `VideoSize` 兜底，旧缓存没有宽高时也能识别竖屏。横屏视频保持原有“16:9 画面 + 下方信息/控制”布局；手动横屏、按住 2×、字幕、倍速与控制层自动隐藏全部保留
-- **长视频文件名 LED 跑马灯**：播放页大标题与全屏顶部标题超出宽度时自动单行向左滚动展示完整文件名，停顿后回滚循环；短标题保持静止。标题需要滚动时，控制层自动隐藏会等到完整文件名展示一轮后再执行，避免标题没滚完就消失
+- **长视频文件名 LED 跑马灯**：播放页大标题与全屏顶部标题超出宽度时自动单行向左滚动展示完整文件名，停顿后回滚循环；短标题保持静止。标题需要滚动时，控制层自动隐藏会等到完整文件名展示一轮后再执行。**视频库卡片默认单行省略，点一下卡片选中**（描边高亮 + 「再点播放」）后，卡片标题与合集名才开始走马灯，再点一次才进入播放；顶部文件夹标题点一下也可触发走马灯，未选中项静止
 - **视频删除**：与歌曲统一为**长按水波纹**手势：在视频库长按卡片约 0.7 秒，水波纹扩散并显示「继续按住 / 松手删除」；达到时长后松手弹出确认框，确认后**同时移出视频列表并永久删除夸克网盘原文件**。短按正常进入播放，提前松手或手指移出取消；播放页的按住 2× 快进不受影响
 - 独立 ExoPlayer 视频播放页：竖屏 16:9 视频区 + 播放控制面板，横屏全屏
 - 字幕：自动匹配同目录 `srt / vtt / ass / ssa`，也可从系统文件选择器选择本地字幕；Compose 叠加层渲染
@@ -177,8 +177,8 @@ APK 使用 debug keystore 签名（便于个人侧载与覆盖升级）。如需
 
 ### 4. 播放
 
-- **音乐**：点歌曲开始播放，底部迷你播放器可进入「正在播放」；返回键会回到原来所在的文件夹/专辑
-- **视频**：点视频进入播放页；竖屏视频在手机竖屏下自动全屏沉浸播放，横屏视频保持 16:9 画面 + 下方信息/字幕/进度；点「横屏 / 竖屏」手动旋转；按住画面 2× 快进，松开恢复
+- **音乐**：歌曲行点一下先选中（高亮 + 「再点播放」，长歌名开始走马灯），再点已选中行开始播放；点专辑「播放」可直接播放整张；底部迷你播放器可进入「正在播放」；返回键会回到原来所在的文件夹/专辑
+- **视频**：视频卡片点一下先选中（描边高亮 + 「再点播放」，长标题和合集名开始走马灯），再点已选中卡片进入播放页；顶部文件夹标题点一下也可触发走马灯；竖屏视频在手机竖屏下自动全屏沉浸播放，横屏视频保持 16:9 画面 + 下方信息/字幕/进度；点「横屏 / 竖屏」手动旋转；按住画面 2× 快进，松开恢复
 - **听歌识曲**：长按桌面 QuarkMedia 图标，点「听歌识曲」；把手机靠近正在播放的音乐，应用会在聆听过程中提前尝试识别，通常几秒出结果，未命中最多继续听到约 10 秒
 
 ### 5. 删除歌曲 / 视频
@@ -211,7 +211,7 @@ cd android
 - Debug：`android/app/build/outputs/apk/debug/app-debug.apk`
 - Release：`android/app/build/outputs/apk/release/app-release.apk`
 
-当前版本：`v0.18.0` / `versionCode 31`。Release 体积 **9,237,178 字节（约 9.24 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
+当前版本：`v0.19.0` / `versionCode 32`。Release 体积 **9,237,178 字节（约 9.24 MB）**。详细版本记录、实测数据与排障笔记见 [Android 工程说明](android/README.md) 与 [开发记录](docs/DEVELOPMENT.md)。
 
 ## 为什么是 Cloud-native
 
@@ -265,7 +265,7 @@ RecognizerActivity（桌面长按「听歌识曲」快捷方式）
 - 听歌识曲测试：`SongRecognizerTest` 6/6（含与上游一致的指纹长度/hash 基准、头部格式、静音无峰值、重采样音高、响应解析）；仪器/模拟器流程验证了长按快捷方式菜单、权限弹窗、聆听、识别请求与「没有听清」结果
 - Android 仪器测试：`FfmpegSupportTest`（FFmpeg 加载 + DTS/DTS-HD/AC3/EAC3/TrueHD/AAC/FLAC/MP3 格式支持）、`PlaybackServiceTest`（MediaSession + ExoPlayer + 循环 HTTP WAV）通过
 - 模拟器冷启动（`am start -W`，同 AVD）：debug v0.10.4 中位数 657 ms → release v0.11.0 中位数 **259 ms**（约 2.5×，仅代表模拟器冷启动指标）
-- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.24 MB（9,237,178 字节，v0.18.0：FFmpeg 音频软解 + 听歌识曲 + ID3/网易云歌词 + 视频控制层自动隐藏 + MP3 时间轴修复 + 歌曲/视频统一长按水波纹删除 + 手机竖屏视频全屏自适应 + 长歌名/视频名 LED 跑马灯）**
+- APK 体积：32.2 MB（debug）→ 3.2 MB（无内置字体、R8 Release）→ **9.24 MB（9,237,178 字节，v0.19.0：FFmpeg 音频软解 + 听歌识曲 + ID3/网易云歌词 + 视频控制层自动隐藏 + MP3 时间轴修复 + 歌曲/视频统一长按水波纹删除 + 手机竖屏视频全屏自适应 + 长歌名/视频名 LED 跑马灯 + 列表选中才走马灯）**
 
 ## 项目结构
 
@@ -317,7 +317,7 @@ RecognizerActivity（桌面长按「听歌识曲」快捷方式）
 
 ## English
 
-**QuarkMedia** is a minimal, cloud-native Android music & video player that streams directly from your Quark Drive. Mobile data is cheap; phone storage is precious. Media files are never downloaded—only small metadata indexes and on-demand artwork/subtitle caches are kept locally. No NAS, no desktop server, no VPN. Just a clean Apple-inspired glass UI, multi-folder music and video libraries, synchronized lyrics, video subtitles, 0.5×–2× playback, press-and-hold 2× fast-forward, and DTS/AC3/TrueHD software audio fallback. Portrait videos now automatically use a fullscreen immersive layout on a phone held upright (with runtime video-size fallback for old caches), while landscape videos keep the original 16:9 card layout. Long music and video filenames scroll like an LED sign in the playback title (pause at the start, scroll to reveal the full name, pause, then return; short titles stay still), and the video controls stay visible long enough for an overflowing title to finish its reveal. Both song rows and video cards use the same hold-to-delete gesture: hold for about 0.7 seconds to trigger a swaying water ripple and the delete prompt, release after it fills to open the single permanent-delete confirmation; both remove the list entry and permanently delete the Quark Drive file, while removing a folder only clears local state. Long-press the app icon for **Shazam-powered song recognition**. Licensed MIT for original code; the bundled Jellyfin FFmpeg decoder is GPL-3.0 and the ported song-recognizer code is GPL-3.0-or-later.
+**QuarkMedia** is a minimal, cloud-native Android music & video player that streams directly from your Quark Drive. Mobile data is cheap; phone storage is precious. Media files are never downloaded—only small metadata indexes and on-demand artwork/subtitle caches are kept locally. No NAS, no desktop server, no VPN. Just a clean Apple-inspired glass UI, multi-folder music and video libraries, synchronized lyrics, video subtitles, 0.5×–2× playback, press-and-hold 2× fast-forward, and DTS/AC3/TrueHD software audio fallback. Portrait videos now automatically use a fullscreen immersive layout on a phone held upright (with runtime video-size fallback for old caches), while landscape videos keep the original 16:9 card layout. Long titles scroll like an LED sign: in the playback screens (music Now Playing and video player/fullscreen header) overflowing titles scroll automatically and the video controls remain visible long enough to finish the reveal; in library lists only the selected item scrolls — tap a song row or video card once to select it (highlight + “tap again to play”; the title and collection start scrolling), then tap the selected item again to play; tapping a folder header selects it for marquee scrolling. Both song rows and video cards use the same hold-to-delete gesture: hold for about 0.7 seconds to trigger a swaying water ripple and the delete prompt, release after it fills to open the single permanent-delete confirmation; both remove the list entry and permanently delete the Quark Drive file, while removing a folder only clears local state. Long-press the app icon for **Shazam-powered song recognition**. Licensed MIT for original code; the bundled Jellyfin FFmpeg decoder is GPL-3.0 and the ported song-recognizer code is GPL-3.0-or-later.
 
 <div align="center">
   <sub>QuarkMedia · 把云盘当硬盘，把手机还给生活。</sub>

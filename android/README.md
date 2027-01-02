@@ -462,3 +462,22 @@ cd android
 - **构建与产物**
   - clean worktree 基于 HEAD `ba703e1`；`./gradlew :app:testDebugUnitTest :app:assembleRelease` 通过；JVM **47/47**（本次无新增 JVM 单测，纯 UI 行为通过模拟器验证）。
   - Release：`artifacts/android/QuarkMedia-release-0.18.0.apk`，**9,237,178 字节（约 9.24 MB）**，SHA-256 `b50932f8260b2c9775351569bab5c8d8c9ee159bf4dddbfde90c6ac01b23953d`，`versionName 0.18.0 / versionCode 31`，`application-label: QuarkMedia`。
+
+## v0.19.0 列表标题“选中才走马灯”（视频库/音乐库/专辑页）
+
+- **反馈**：用户指出此前看到的是视频库列表界面，不是仅播放页；要求列表/网格里的长文件名也能看全，但随即明确“**选中才走马灯**”，避免所有卡片同时滚动。
+- **通用组件 `LedMarqueeText` 增加 `scrolling: Boolean = true`**
+  - `scrolling = false`（未选中/未激活）时直接渲染普通单行 `Text`，`overflow = TextOverflow.Ellipsis`，不创建动画、不滚动。
+  - `scrolling = true`（选中/播放页）时沿用原溢出测量与跑马灯循环；长短标题判断不变。播放页 NowPlaying/VideoPlayer 默认 `scrolling = true`，始终按溢出滚动。
+- **视频库（`VideoLibraryScreen` / `VideoCard`）**
+  - 新增 `selectedVideoId` 状态。未选中任何卡片时所有卡片标题/合集名保持原单行省略；点一下视频卡片先选中（`selected = true`）：封面出现 2dp Accent 描边、标题/合集变 Accent、缩略图显示「再点播放」、计数行显示「已选中 · 再点一次播放」，该卡片的标题和合集名才开始跑马灯。再点已选中卡片才 `onPlayVideo(video)` 进入播放页；点另一张卡片则切换选中；搜索输入变化会清空选中。
+  - 顶部文件夹名 `LedMarqueeText` 增加 `titleSelected`，点击标题切换选中/取消（选中变为 Accent 并滚动，未选中省略）；不影响返回、刷新、更多按钮。音乐库顶部同样处理。
+  - 视频卡片的小标题/合集使用较柔和速度：`velocity = 28.dp`、初始/末尾停留 800ms；顶部文件夹名 `velocity = 36.dp`。
+- **音乐库与专辑页（`QuarkScreens`）**
+  - `QuarkLibraryScreen` 与 `QuarkAlbumDetailScreen` 各新增 `selectedTrackId`；搜索/普通歌曲列表/专辑歌曲行：点一下选中（Accent 背景+1dp 描边、标题/序号变 Accent、标题开始跑马灯、非正在播放的行右侧显示「再点播放」），再点已选中行才 `onPlay`；其他未选中歌曲保持单行省略；切换选中会停止上一项的动画；搜索输入变化清空选中。当前正在播放的 active 行仍保留 GraphicEq 图标；选中与正在播放可同时存在。
+- **实测（隔离 qmtest / emulator-5556，debug + 最终 Release v0.19.0）**
+  - 视频库（长文件夹名“渤海小吏《B站充电专属视频合集》超长文件夹名称测试”、长视频标题/长合集名的真实 1920×1080 可播放文件）：初始截图所有标题单行省略无滚动；点卡片一次后封面橙色描边、「再点播放」、计数变「已选中 · 再点一次播放」，标题与合集名在 1s/3s 帧明显左移滚动；再点一次成功打开视频播放页。点击顶部文件夹名后变 Accent 并开始滚动（两个时间帧位置不同），其他卡片保持静止。
+  - 音乐库（真实可播放 FLAC《中国范儿》，本地缓存长标题）：初始歌曲行标题单行省略无滚动；点一下选中后该行高亮、显示「再点播放」、标题在 1s/3s 帧滚动到完整末尾；其他歌曲行静止；再点一次开始播放（出现“正在播放”标记与迷你播放器暂停按钮）。
+  - 最终 Release v0.19.0 安装后复验视频库选中态：选中提示、再点播放、长标题/合集名跑马灯均正常；无 FATAL/SIGSEGV/PlaybackException。
+- **构建与产物**
+  - clean worktree 基于 HEAD `e7d768b`；JVM **47/47**；Release `artifacts/android/QuarkMedia-release-0.19.0.apk`：**9,237,178 字节（约 9.24 MB）**，SHA-256 `ae4537337f8767bd97ef579492f334f125626c817d7fbfb9c685ba5014b4c95b`，`versionName 0.19.0 / versionCode 32`。
