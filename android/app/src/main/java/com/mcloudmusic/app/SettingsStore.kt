@@ -72,13 +72,6 @@ class SettingsStore(context: Context) {
                 .apply()
         }
 
-    /** Swipe-to-delete overlay style: clear / shimmer / frost / drop. */
-    var deleteGlassStyle: String
-        get() = prefs.getString("delete_glass_style", "drop") ?: "drop"
-        set(value) {
-            prefs.edit().putString("delete_glass_style", value.trim().ifEmpty { "drop" }).apply()
-        }
-
     /**
      * Files hidden locally via "从列表移除" (never deleted from Quark Drive).
      * Persisted per imported folder FID so a restart or cloud re-scan keeps

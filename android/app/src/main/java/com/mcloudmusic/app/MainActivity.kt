@@ -183,20 +183,8 @@ class MainActivity : ComponentActivity() {
                 settings.themeMode = parseAppTheme(devTheme).key
                 intent.removeExtra("dev_theme")
             }
-            val devSwipeStyle = intent.getStringExtra("dev_swipe_style")
-            if (devSwipeStyle != null) {
-                SwipeGlassStyleOverride = when (devSwipeStyle.lowercase()) {
-                    "clear" -> SwipeGlassStyle.CLEAR
-                    "shimmer" -> SwipeGlassStyle.SHIMMER
-                    "frost" -> SwipeGlassStyle.FROST
-                    "drop" -> SwipeGlassStyle.DROP
-                    else -> null
-                }
-                intent.removeExtra("dev_swipe_style")
-            }
         }
         AppThemeModeState = parseAppTheme(settings.themeMode)
-        SwipeGlassStyleState = parseSwipeGlassStyle(settings.deleteGlassStyle)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = isLightTheme
             isAppearanceLightNavigationBars = isLightTheme

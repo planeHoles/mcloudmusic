@@ -919,9 +919,9 @@ private fun QuarkLibraryScreen(
         }
     }
     val glassBackdrop = rememberGlassBackdrop()
-    val swipeDelete = rememberSwipeDeleteState()
-    SwipeDeleteDialogHost(
-        state = swipeDelete,
+    val deleteState = rememberDeleteState()
+    DeleteDialogHost(
+        state = deleteState,
         onDelete = { QuarkLibraryController.deleteTrackFromCloud(folder.folder.fid, it) },
     )
     Box(modifier = Modifier.fillMaxSize().background(Ink)) {
@@ -1010,15 +1010,16 @@ private fun QuarkLibraryScreen(
                         }
                     } else {
                         itemsIndexed(filteredTracks.take(120), key = { i, song -> "q-search-${song.id}-$i" }) { i, song ->
-                            SwipeDeleteBox(
-                                state = swipeDelete,
-                                onTrigger = { swipeDelete.request(song.id, song.title) },
+                            HoldToDeleteRippleBox(
+                                holdKey = song.id,
+                                onClick = { onPlay(filteredTracks, i) },
+                                onTrigger = { deleteState.request(song.id, song.title) },
                                 modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
                             ) {
                                 QuarkTrackRow(
                                     song = song,
                                     active = playerState.mediaId == song.id,
-                                    onClick = { onPlay(filteredTracks, i) },
                                 )
                             }
                         }
@@ -1050,15 +1051,16 @@ private fun QuarkLibraryScreen(
                     }
                     item { SectionTitle("", "歌曲") }
                     itemsIndexed(index.tracks, key = { i, song -> "track-${song.id}-$i" }) { i, song ->
-                        SwipeDeleteBox(
-                            state = swipeDelete,
-                            onTrigger = { swipeDelete.request(song.id, song.title) },
+                        HoldToDeleteRippleBox(
+                            holdKey = song.id,
+                            onClick = { onPlay(index.tracks, i) },
+                            onTrigger = { deleteState.request(song.id, song.title) },
                             modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
                         ) {
                             QuarkTrackRow(
                                 song = song,
                                 active = playerState.mediaId == song.id,
-                                onClick = { onPlay(index.tracks, i) },
                             )
                         }
                     }
@@ -1086,7 +1088,6 @@ private fun QuarkLibraryScreen(
                 onSelected = onTabSelected,
             )
         }
-        SwipeDeleteOverlayHost(state = swipeDelete, backdrop = glassBackdrop)
     }
 }
 
@@ -1252,12 +1253,11 @@ private fun QuarkAlbumCard(album: QuarkAlbum, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QuarkTrackRow(song: Song, active: Boolean, onClick: () -> Unit) {
+private fun QuarkTrackRow(song: Song, active: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
             .background(if (active) Accent.copy(alpha = 0.08f) else Color.Transparent)
             .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1312,9 +1312,9 @@ private fun QuarkAlbumDetailScreen(
 ) {
     BackHandler(onBack = onBack)
     val glassBackdrop = rememberGlassBackdrop()
-    val swipeDelete = rememberSwipeDeleteState()
-    SwipeDeleteDialogHost(
-        state = swipeDelete,
+    val deleteState = rememberDeleteState()
+    DeleteDialogHost(
+        state = deleteState,
         onDelete = { QuarkLibraryController.deleteTrackFromCloud(folderFid, it) },
     )
     Box(modifier = Modifier.fillMaxSize().background(Ink)) {
@@ -1368,12 +1368,14 @@ private fun QuarkAlbumDetailScreen(
             }
             item { Spacer(Modifier.height(2.dp)) }
             itemsIndexed(album.tracks, key = { index, song -> "album-${song.id}-$index" }) { index, song ->
-                SwipeDeleteBox(
-                    state = swipeDelete,
-                    onTrigger = { swipeDelete.request(song.id, song.title) },
+                HoldToDeleteRippleBox(
+                    holdKey = song.id,
+                    onClick = { onPlay(album.tracks, index) },
+                    onTrigger = { deleteState.request(song.id, song.title) },
                     modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
-                    QuarkAlbumTrackRow(song = song, number = index + 1, active = playerState.mediaId == song.id, onClick = { onPlay(album.tracks, index) })
+                    QuarkAlbumTrackRow(song = song, number = index + 1, active = playerState.mediaId == song.id)
                 }
             }
             }
@@ -1390,17 +1392,15 @@ private fun QuarkAlbumDetailScreen(
                     .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
             )
         }
-        SwipeDeleteOverlayHost(state = swipeDelete, backdrop = glassBackdrop)
     }
 }
 
 @Composable
-private fun QuarkAlbumTrackRow(song: Song, number: Int, active: Boolean, onClick: () -> Unit) {
+private fun QuarkAlbumTrackRow(song: Song, number: Int, active: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
             .background(if (active) Accent.copy(alpha = 0.10f) else Color.Transparent)
             .padding(horizontal = 4.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
