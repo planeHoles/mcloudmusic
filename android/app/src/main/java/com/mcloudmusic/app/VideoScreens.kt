@@ -464,6 +464,7 @@ private fun VideoLibraryScreen(
     onLogout: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    var selectedVideoId by remember { mutableStateOf<String?>(null) }
     val needle = query.trim()
     val filtered = remember(index.videos, needle) {
         if (needle.isEmpty()) index.videos else index.videos.filter {
@@ -528,7 +529,13 @@ private fun VideoLibraryScreen(
                 if (!index.complete && !folder.scanning && folder.error == null) {
                     item { Text("有 ${index.failedFolders} 个目录未读到，视频库可能不完整；点右上角刷新可补齐。", color = Muted, fontSize = 13.sp) }
                 }
-                item { CleanSearchField(value = query, onValueChange = { query = it }, placeholder = "搜索视频或文件夹") }
+                item {
+                    CleanSearchField(
+                        value = query,
+                        onValueChange = { query = it; selectedVideoId = null },
+                        placeholder = "搜索视频或文件夹",
+                    )
+                }
                 if (index.videos.isEmpty()) {
                     item {
                         Column(modifier = Modifier.fillMaxWidth().padding(top = 50.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -541,8 +548,12 @@ private fun VideoLibraryScreen(
                 } else {
                     item {
                         Text(
-                            if (needle.isEmpty()) "共 ${index.videos.size} 个视频" else "找到 ${filtered.size} 个视频",
-                            color = Muted,
+                            when {
+                                selectedVideoId != null -> "已选中 · 再点一次播放"
+                                needle.isEmpty() -> "共 ${index.videos.size} 个视频"
+                                else -> "找到 ${filtered.size} 个视频"
+                            },
+                            color = if (selectedVideoId != null) Accent else Muted,
                             fontSize = 13.sp,
                         )
                     }
@@ -551,13 +562,20 @@ private fun VideoLibraryScreen(
                         val row = rows[rowIndex]
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { video ->
+                                val selected = selectedVideoId == video.id
                                 HoldToDeleteRippleBox(
                                     holdKey = video.id,
-                                    onClick = { onPlayVideo(video) },
+                                    onClick = {
+                                        if (selected) {
+                                            onPlayVideo(video)
+                                        } else {
+                                            selectedVideoId = video.id
+                                        }
+                                    },
                                     onTrigger = { deleteState.request(video.id, video.title) },
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    VideoCard(video = video, modifier = Modifier.fillMaxWidth())
+                                    VideoCard(video = video, selected = selected, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -599,6 +617,7 @@ private fun VideoLibraryTopBar(
     onLogout: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    var titleSelected by remember(folderName) { mutableStateOf(false) }
     val context = LocalContext.current
     Column(modifier = Modifier.fillMaxWidth().background(Ink).statusBarsPadding().padding(horizontal = 12.dp)) {
         Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -606,15 +625,18 @@ private fun VideoLibraryTopBar(
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "返回文件夹列表", tint = Warm)
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    folderName,
-                    color = Warm,
+                LedMarqueeText(
+                    text = folderName,
+                    color = if (titleSelected) Accent else Warm,
                     fontSize = 26.sp,
                     lineHeight = 31.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { titleSelected = !titleSelected },
+                    scrolling = titleSelected,
+                    velocity = 36.dp,
                 )
                 Text(
                     if (scanning) "夸克网盘 · 正在同步…" else "夸克网盘 · $videoCount 个视频",
@@ -650,7 +672,7 @@ private fun VideoLibraryTopBar(
 }
 
 @Composable
-private fun VideoCard(video: VideoItem, modifier: Modifier = Modifier) {
+private fun VideoCard(video: VideoItem, selected: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var poster by remember(video.id) { mutableStateOf<File?>(null) }
     LaunchedEffect(video.id, video.coverFid) {
@@ -662,7 +684,14 @@ private fun VideoCard(video: VideoItem, modifier: Modifier = Modifier) {
     Column(modifier = modifier.clip(RoundedCornerShape(16.dp)).padding(bottom = 2.dp)) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF2A2A2E), Color(0xFF111113)))),
+                .background(Brush.linearGradient(listOf(Color(0xFF2A2A2E), Color(0xFF111113))))
+                .then(
+                    if (selected) {
+                        Modifier.border(2.dp, Accent, RoundedCornerShape(16.dp))
+                    } else {
+                        Modifier
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             val cover = video.coverFid?.takeIf { it.isNotBlank() }
@@ -690,12 +719,32 @@ private fun VideoCard(video: VideoItem, modifier: Modifier = Modifier) {
             Row(modifier = Modifier.align(Alignment.BottomStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 VideoBadge(video.suffix)
                 if (!video.subtitleFid.isNullOrBlank()) VideoBadge("字幕")
+                if (selected) VideoBadge("再点播放")
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(video.title, color = Warm, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        LedMarqueeText(
+            text = video.title,
+            color = if (selected) Accent else Warm,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.fillMaxWidth(),
+            initialDelayMillis = 800L,
+            endDelayMillis = 800L,
+            velocity = 28.dp,
+            scrolling = selected,
+        )
         Spacer(Modifier.height(2.dp))
-        Text(video.collection, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        LedMarqueeText(
+            text = video.collection,
+            color = if (selected) Accent.copy(alpha = 0.85f) else Muted,
+            fontSize = 12.sp,
+            modifier = Modifier.fillMaxWidth(),
+            initialDelayMillis = 800L,
+            endDelayMillis = 800L,
+            velocity = 28.dp,
+            scrolling = selected,
+        )
     }
 }
 

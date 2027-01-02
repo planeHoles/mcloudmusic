@@ -903,6 +903,7 @@ private fun QuarkLibraryScreen(
     onLogout: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    var selectedTrackId by remember { mutableStateOf<String?>(null) }
     val needle = query.trim()
     val filteredTracks = remember(index.tracks, needle) {
         if (needle.isEmpty()) index.tracks else index.tracks.filter { song ->
@@ -982,7 +983,7 @@ private fun QuarkLibraryScreen(
                 item {
                     CleanSearchField(
                         value = query,
-                        onValueChange = { query = it },
+                        onValueChange = { query = it; selectedTrackId = null },
                         placeholder = "搜索歌曲、专辑、艺人",
                     )
                 }
@@ -1010,9 +1011,12 @@ private fun QuarkLibraryScreen(
                         }
                     } else {
                         itemsIndexed(filteredTracks.take(120), key = { i, song -> "q-search-${song.id}-$i" }) { i, song ->
+                            val selected = selectedTrackId == song.id
                             HoldToDeleteRippleBox(
                                 holdKey = song.id,
-                                onClick = { onPlay(filteredTracks, i) },
+                                onClick = {
+                                    if (selected) onPlay(filteredTracks, i) else selectedTrackId = song.id
+                                },
                                 onTrigger = { deleteState.request(song.id, song.title) },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
@@ -1020,6 +1024,7 @@ private fun QuarkLibraryScreen(
                                 QuarkTrackRow(
                                     song = song,
                                     active = playerState.mediaId == song.id,
+                                    selected = selected,
                                 )
                             }
                         }
@@ -1051,9 +1056,12 @@ private fun QuarkLibraryScreen(
                     }
                     item { SectionTitle("", "歌曲") }
                     itemsIndexed(index.tracks, key = { i, song -> "track-${song.id}-$i" }) { i, song ->
+                        val selected = selectedTrackId == song.id
                         HoldToDeleteRippleBox(
                             holdKey = song.id,
-                            onClick = { onPlay(index.tracks, i) },
+                            onClick = {
+                                if (selected) onPlay(index.tracks, i) else selectedTrackId = song.id
+                            },
                             onTrigger = { deleteState.request(song.id, song.title) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
@@ -1061,6 +1069,7 @@ private fun QuarkLibraryScreen(
                             QuarkTrackRow(
                                 song = song,
                                 active = playerState.mediaId == song.id,
+                                selected = selected,
                             )
                         }
                     }
@@ -1103,6 +1112,7 @@ private fun QuarkLibraryTopBar(
     onLogout: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    var titleSelected by remember(folderName) { mutableStateOf(false) }
     val context = LocalContext.current
     Column(
         modifier = Modifier
@@ -1119,15 +1129,18 @@ private fun QuarkLibraryTopBar(
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "返回文件夹列表", tint = Warm)
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    folderName,
-                    color = Warm,
+                LedMarqueeText(
+                    text = folderName,
+                    color = if (titleSelected) Accent else Warm,
                     fontSize = 26.sp,
                     lineHeight = 31.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { titleSelected = !titleSelected },
+                    scrolling = titleSelected,
+                    velocity = 36.dp,
                 )
                 Text(
                     if (scanning) "夸克网盘 · 正在同步…" else "夸克网盘 · $trackCount 首歌曲",
@@ -1253,12 +1266,25 @@ private fun QuarkAlbumCard(album: QuarkAlbum, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QuarkTrackRow(song: Song, active: Boolean) {
+private fun QuarkTrackRow(song: Song, active: Boolean, selected: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (active) Accent.copy(alpha = 0.08f) else Color.Transparent)
+            .background(
+                when {
+                    selected -> Accent.copy(alpha = 0.13f)
+                    active -> Accent.copy(alpha = 0.08f)
+                    else -> Color.Transparent
+                },
+            )
+            .then(
+                if (selected) {
+                    Modifier.border(1.dp, Accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1270,17 +1296,20 @@ private fun QuarkTrackRow(song: Song, active: Boolean) {
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                song.title,
-                color = if (active) Accent else Warm,
+            LedMarqueeText(
+                text = song.title,
+                color = if (selected || active) Accent else Warm,
                 fontSize = 15.sp,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                fontWeight = if (selected || active) FontWeight.SemiBold else FontWeight.Medium,
+                modifier = Modifier.fillMaxWidth(),
+                initialDelayMillis = 900L,
+                endDelayMillis = 800L,
+                velocity = 32.dp,
+                scrolling = selected,
             )
             Text(
                 song.artist,
-                color = Muted,
+                color = if (selected) Accent.copy(alpha = 0.78f) else Muted,
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1289,6 +1318,8 @@ private fun QuarkTrackRow(song: Song, active: Boolean) {
         Spacer(Modifier.width(8.dp))
         if (active) {
             Icon(Icons.Rounded.GraphicEq, contentDescription = "正在播放", tint = Accent, modifier = Modifier.size(18.dp))
+        } else if (selected) {
+            Text("再点播放", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Medium)
         } else {
             val meta = song.suffix?.uppercase(Locale.ROOT)?.takeIf { it.isNotBlank() }
                 ?: formatFileSize(song.sizeBytes).takeIf { it.isNotBlank() }
@@ -1311,6 +1342,7 @@ private fun QuarkAlbumDetailScreen(
     onOpenNowPlaying: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    var selectedTrackId by remember { mutableStateOf<String?>(null) }
     val glassBackdrop = rememberGlassBackdrop()
     val deleteState = rememberDeleteState()
     DeleteDialogHost(
@@ -1368,14 +1400,22 @@ private fun QuarkAlbumDetailScreen(
             }
             item { Spacer(Modifier.height(2.dp)) }
             itemsIndexed(album.tracks, key = { index, song -> "album-${song.id}-$index" }) { index, song ->
+                val selected = selectedTrackId == song.id
                 HoldToDeleteRippleBox(
                     holdKey = song.id,
-                    onClick = { onPlay(album.tracks, index) },
+                    onClick = {
+                        if (selected) onPlay(album.tracks, index) else selectedTrackId = song.id
+                    },
                     onTrigger = { deleteState.request(song.id, song.title) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                 ) {
-                    QuarkAlbumTrackRow(song = song, number = index + 1, active = playerState.mediaId == song.id)
+                    QuarkAlbumTrackRow(
+                        song = song,
+                        number = index + 1,
+                        active = playerState.mediaId == song.id,
+                        selected = selected,
+                    )
                 }
             }
             }
@@ -1396,28 +1436,53 @@ private fun QuarkAlbumDetailScreen(
 }
 
 @Composable
-private fun QuarkAlbumTrackRow(song: Song, number: Int, active: Boolean) {
+private fun QuarkAlbumTrackRow(song: Song, number: Int, active: Boolean, selected: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (active) Accent.copy(alpha = 0.10f) else Color.Transparent)
+            .background(
+                when {
+                    selected -> Accent.copy(alpha = 0.14f)
+                    active -> Accent.copy(alpha = 0.10f)
+                    else -> Color.Transparent
+                },
+            )
+            .then(
+                if (selected) {
+                    Modifier.border(1.dp, Accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 4.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             number.toString().padStart(2, '0'),
-            color = if (active) Accent else Muted,
+            color = if (selected || active) Accent else Muted,
             fontSize = 15.sp,
             modifier = Modifier.width(32.dp),
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(song.title, color = if (active) Accent else Warm, fontSize = 16.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(song.artist, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            LedMarqueeText(
+                text = song.title,
+                color = if (selected || active) Accent else Warm,
+                fontSize = 16.sp,
+                fontWeight = if (selected || active) FontWeight.SemiBold else FontWeight.Medium,
+                modifier = Modifier.fillMaxWidth(),
+                initialDelayMillis = 900L,
+                endDelayMillis = 800L,
+                velocity = 32.dp,
+                scrolling = selected,
+            )
+            Text(song.artist, color = if (selected) Accent.copy(alpha = 0.78f) else Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         if (active) {
             Icon(Icons.Rounded.GraphicEq, contentDescription = "正在播放", tint = Accent, modifier = Modifier.size(18.dp))
+        } else if (selected) {
+            Text("再点播放", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Medium)
         } else {
             val meta = song.suffix?.uppercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: formatFileSize(song.sizeBytes)
             if (meta.isNotBlank()) Text(meta, color = Muted, fontSize = 11.sp)

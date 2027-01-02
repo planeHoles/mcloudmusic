@@ -46,6 +46,7 @@ internal fun LedMarqueeText(
     initialDelayMillis: Long = 1_000L,
     endDelayMillis: Long = 1_000L,
     velocity: Dp = 44.dp,
+    scrolling: Boolean = true,
     onMarqueeStateChanged: ((overflowing: Boolean, revealMillis: Int) -> Unit)? = null,
 ) {
     val displayText = remember(text) { text.replace('\n', ' ').trim() }
@@ -53,9 +54,9 @@ internal fun LedMarqueeText(
     var textWidth by remember { mutableIntStateOf(0) }
     val scrollX = remember { Animatable(0f) }
     val density = LocalDensity.current
-    val scrolls = viewportWidth > 0 && textWidth > viewportWidth + 1
+    val scrolls = scrolling && viewportWidth > 0 && textWidth > viewportWidth + 1
 
-    LaunchedEffect(displayText, viewportWidth, textWidth, scrolls) {
+    LaunchedEffect(displayText, viewportWidth, textWidth, scrolls, scrolling) {
         scrollX.snapTo(0f)
         if (!scrolls) {
             onMarqueeStateChanged?.invoke(false, 0)
@@ -80,11 +81,7 @@ internal fun LedMarqueeText(
         }
     }
 
-    Box(
-        modifier = modifier
-            .clipToBounds()
-            .onSizeChanged { viewportWidth = it.width },
-    ) {
+    if (!scrolling) {
         Text(
             text = displayText,
             color = color,
@@ -93,15 +90,33 @@ internal fun LedMarqueeText(
             fontWeight = fontWeight,
             letterSpacing = letterSpacing,
             maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Visible,
-            onTextLayout = { result ->
-                val measuredWidth = result.size.width
-                if (measuredWidth != textWidth) textWidth = measuredWidth
-            },
-            modifier = Modifier
-                .wrapContentWidth(align = Alignment.Start, unbounded = true)
-                .graphicsLayer { translationX = scrollX.value },
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier,
         )
+    } else {
+        Box(
+            modifier = modifier
+                .clipToBounds()
+                .onSizeChanged { viewportWidth = it.width },
+        ) {
+            Text(
+                text = displayText,
+                color = color,
+                fontSize = fontSize,
+                lineHeight = lineHeight,
+                fontWeight = fontWeight,
+                letterSpacing = letterSpacing,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Visible,
+                onTextLayout = { result ->
+                    val measuredWidth = result.size.width
+                    if (measuredWidth != textWidth) textWidth = measuredWidth
+                },
+                modifier = Modifier
+                    .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                    .graphicsLayer { translationX = scrollX.value },
+            )
+        }
     }
 }
