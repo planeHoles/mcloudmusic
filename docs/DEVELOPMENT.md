@@ -252,7 +252,7 @@ go test ./...                              # android/tailnet：3 项通过
 ./gradlew :app:assembleDebug               # BUILD SUCCESSFUL
 ```
 
-APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.17.0，versionCode 30，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.24 MB（9,237,178 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
+APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.18.0，versionCode 31，minSdk 26，targetSdk 35，Release 构建（R8 + shrinkResources，debug keystore 签名便于覆盖升级），无 `libgojni.so`，无 VPN 权限，约 **9.24 MB（9,237,178 字节）**，无内置字体资源；含 Jellyfin Media3 FFmpeg 音频解码扩展（GPL-3.0，`libffmpegJNI.so` 四 ABI）与 song-recognizer 听歌识曲移植代码（GPL-3.0-or-later）；新增 `RECORD_AUDIO` 权限与 `RecognizerActivity`。
 
 ### 8.3 模拟器实测
 
@@ -466,3 +466,11 @@ APK 审计：`com.mcloudmusic.app`，应用名 **QuarkMedia**，versionName 0.17
 - **播放器**：`VideoPlayerScreen` 增加 `playerPortraitVideo`，从 ExoPlayer 轮询 `videoSize` 实时判定并优先使用，未就绪时回退索引元数据；手机竖屏且视频为竖屏（或手机横屏）时进入全屏沉浸式分支（全屏 PlayerSurface + 叠加自动隐藏控制层/标题/字幕/进度/按钮，缓冲 spinner）。旋转 chip 传实际 `landscape` 方向（竖屏显示「横屏」）；全屏竖屏字幕左右 18dp、底部间距随控制层 148dp/32dp 动画；横屏视频在手机竖屏仍保持原 16:9 + 信息/字幕/进度布局。播放页 2× 长按、倍速、字幕、控制层自动隐藏均保留。
 - **实测（qmtest，真实夸克 X-Video / 电影目录）**：X-Video 缓存写入 720×1280、720×862；播放两个竖屏视频均自动全屏沉浸式，控制层显示时底部有进度/暂停/无字幕/1×/横屏，约 3 秒后自动隐藏；手动移除缓存宽高后仍通过播放器实时 `videoSize` 全屏；1920×1080 电影在手机竖屏保持原 16:9 布局；旋转「横屏」正常、返回后竖屏全屏；无 FATAL/SIGSEGV/PlaybackException。截图 `docs/screenshots/13-portrait-video-fullscreen.png`、`14-portrait-video-clean.png`。
 - **测试/构建**：`VideoModelsTest` 新增宽高解析/旋转/索引往返测试，JVM **47/47**；clean worktree HEAD `1025e16`；Release v0.17.0 / versionCode 30：**9,237,178 字节（约 9.24 MB）**，SHA-256 `c77e129d498e4adab0769b55b9cbb9cf28b34222187df05f7adf9deb5795113b`；最终 Release 已在模拟器复验真实 X-Video 竖屏全屏播放。
+
+## v0.18.0 长歌名 / 长视频名 LED 电子屏跑马灯
+
+- **需求**：视频文件名或音乐文件名过长时，点进播放页看不到完整名字，需要电子屏左右滚动效果。
+- **实现**：新增 `MarqueeText.kt` 通用 `LedMarqueeText`。用 `wrapContentWidth(align = Alignment.Start, unbounded = true)` 测量单行完整文字宽度，外层 `clipToBounds`；`onTextLayout` 取得完整文本宽度并与 `onSizeChanged` 的视口宽度比较，仅在溢出时启动 `Animatable` 动画，`graphicsLayer.translationX` 视觉位移、不触发布局重排。节奏：初始停留 1s → 44 dp/s 向左滚动到完整末尾（时长 1.2–9s）→ 末尾停留 1s → 匀速回滚 → 停留 1s 循环；短标题不滚动。回调 `onMarqueeStateChanged(overflowing, revealMillis)` 汇报首轮展示耗时。
+- **接入**：`NowPlayingScreen` 的 `displayTitle`、`VideoPlayerScreen` 全屏顶部标题（17sp SemiBold）与竖屏大标题（24sp Bold）均改用 `LedMarqueeText`。`VideoPlayerScreen` 新增 `titleMarqueeRevealMs`，`LaunchedEffect` 自动隐藏延迟改为溢出时 `max(3000, revealMillis)`，确保控制层不会在文件名滚完前消失；普通标题仍 3 秒隐藏；暂停/结束/缓冲/出错、倍速菜单、按住 2× 逻辑不变。
+- **实测（qmtest，真实可播放素材 + 本地缓存长标题）**：真实 1920×1080 电影竖屏大标题在 1.2/4/8/10.4s 帧中依次显示开头→中段→后段→完整末尾，控制层约 11s 才隐藏；真实 X-Video 720×1280 全屏顶部标题 1.2/4/10s 帧显示开头→中段→后半段，控制层约 12s 后隐藏；真实 FLAC（玖月奇迹《中国范儿》）在「正在播放」中长标题先显示开头，3s/5s 帧显示滚动后的尾部“歌名跑马灯测试特别纪念版）”，随后回滚到开头循环；最终 Release v0.18.0 复验音乐跑马灯首帧/末尾帧通过。无 FATAL/SIGSEGV/PlaybackException；未修改云端真实文件名。
+- **构建**：clean worktree HEAD `ba703e1`；JVM **47/47**；Release v0.18.0 / versionCode 31：**9,237,178 字节（约 9.24 MB）**，SHA-256 `b50932f8260b2c9775351569bab5c8d8c9ee159bf4dddbfde90c6ac01b23953d`。

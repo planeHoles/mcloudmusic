@@ -441,3 +441,24 @@ cd android
 - **测试/构建**
   - `VideoModelsTest` 新增宽高解析/`video_rotate=-1` 规范化/索引往返测试、旋转 90/270/180 与非法宽高判定测试；JVM **47/47** 通过。
   - clean worktree 基于 HEAD `1025e16`；Release `artifacts/android/QuarkMedia-release-0.17.0.apk`：**9,237,178 字节（约 9.24 MB）**，SHA-256 `c77e129d498e4adab0769b55b9cbb9cf28b34222187df05f7adf9deb5795113b`，`versionName 0.17.0 / versionCode 30`；已安装最终 Release 复验真实 X-Video 竖屏视频全屏播放。
+
+## v0.18.0 长歌名 / 长视频名 LED 电子屏跑马灯
+
+- **用户反馈**：视频文件名或音乐文件名过长时，点进播放页看不到完整文件名，要求做成电子屏左右滚动效果。
+- **通用组件（新增 `MarqueeText.kt`）**
+  - `LedMarqueeText` 使用 `Modifier.wrapContentWidth(unbounded = true)` + `Text(onTextLayout)` 测量完整单行文字宽度，与容器宽度比较；仅在 `textWidth > viewportWidth + 1` 时启动滚动，短标题保持静止、不换行、不省略。
+  - 文本始终单行 `maxLines = 1`、`softWrap = false`、`overflow = TextOverflow.Visible`，外层 `clipToBounds()`，用 `graphicsLayer.translationX` 做视觉滚动（不触发布局重排）。
+  - 滚动节奏：初始停留 **1 秒** → 以 **44 dp/s** 匀速向左滚到完整末尾（时长限制 1.2–9 秒）→ 末尾停留 **1 秒** → 匀速回滚到开头 → 停留 1 秒后循环；`Animatable.animateTo(..., tween(LinearEasing))`。通过 `onMarqueeStateChanged(overflowing, revealMillis)` 把是否溢出与首轮完整展示所需时间回传给视频播放页。
+- **接入位置**
+  - 音乐「正在播放」（`NowPlayingScreen.kt`）：`displayTitle` 替换为 `LedMarqueeText`（22sp Bold、lineHeight 27sp、letterSpacing -0.3sp），长歌名在封面右侧标题区域自动左右滚动循环，短歌名不变。
+  - 视频全屏沉浸式顶部标题（`VideoScreens.kt` 的 `VideoPlayerScreen`）：全屏横屏与竖屏视频顶部标题改为 `LedMarqueeText`（17sp SemiBold），不再截断省略。
+  - 视频竖屏非全屏大标题：24sp Bold、lineHeight 29sp、letterSpacing -0.4sp 的标题改为 `LedMarqueeText`，不再换行/截断。
+  - 视频控制层自动隐藏：`titleMarqueeRevealMs` 状态由回调更新；`LaunchedEffect` 将标题溢出时的自动隐藏延迟设置为 `max(3000ms, revealMillis)`，保证完整文件名展示一轮后再隐藏；普通短标题仍为 3 秒自动隐藏；暂停/播放结束/缓冲/出错仍保持显示，倍速菜单、按住 2× 逻辑不变。
+- **实测（隔离 qmtest / emulator-5556，真实可播放素材 + 本地缓存长标题）**
+  - 长标题横屏视频（1920×1080，真实 2.7 GB 电影目录文件，缓存标题替换为 50+ 字符长名）在竖屏大标题区域：1.2s 显示开头 → 4s 滚到中段 → 8s 到后段 → 10.4s 接近完整末尾，控制层在标题展示一轮后约 11 秒才自动隐藏；无截断/溢出屏幕。
+  - 长标题竖屏视频（真实 X-Video 720×1280，缓存标题替换为 50+ 字符长名）在全屏顶部标题：1.2s 开头 → 4s 滚动中段 → 10s 显示后半段完整文件名；控制层延后到约 12 秒自动隐藏；无 FATAL/崩溃。
+  - 音乐「正在播放」：用真实可播放 FLAC（玖月奇迹《中国范儿》，标题替换为“中国范儿（超长歌名跑马灯测试特别纪念版）”）验证：标题区先显示开头，约 3 秒后显示滚动后的“（超长歌名跑马灯测试特别纪念…）”，约 5 秒可见完整结尾“歌名跑马灯测试特别纪念版）”，随后停顿并回滚到开头循环；最终 Release v0.18.0 复验同样通过（首帧与滚到末尾帧对比确认）。
+  - 无 FATAL / SIGSEGV / PlaybackException；长标题只在本地测试缓存中替换，未改动云端真实文件名。
+- **构建与产物**
+  - clean worktree 基于 HEAD `ba703e1`；`./gradlew :app:testDebugUnitTest :app:assembleRelease` 通过；JVM **47/47**（本次无新增 JVM 单测，纯 UI 行为通过模拟器验证）。
+  - Release：`artifacts/android/QuarkMedia-release-0.18.0.apk`，**9,237,178 字节（约 9.24 MB）**，SHA-256 `b50932f8260b2c9775351569bab5c8d8c9ee159bf4dddbfde90c6ac01b23953d`，`versionName 0.18.0 / versionCode 31`，`application-label: QuarkMedia`。
