@@ -13,6 +13,9 @@ data class QuarkItem(
     val size: Long = 0L,
     val formatType: String = "",
     val updatedAt: Long? = null,
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
+    val videoRotation: Int = 0,
 )
 
 data class QuarkFolderPage(
@@ -163,6 +166,7 @@ internal fun parseQuarkItem(item: JSONObject): QuarkItem? {
     val isDir = isQuarkDirectory(item)
     val format = item.optText("format_type").ifEmpty { if (isDir) "dir" else "file" }
     val updatedAt = item.optLongValue("updated_at", "last_update_at").takeIf { it > 0 }
+    val rawVideoRotation = item.optLongValue("video_rotate", "rotate").toInt()
     return QuarkItem(
         fid = fid,
         name = name,
@@ -170,6 +174,9 @@ internal fun parseQuarkItem(item: JSONObject): QuarkItem? {
         size = item.optLongValue("size"),
         formatType = format,
         updatedAt = updatedAt,
+        videoWidth = item.optLongValue("video_width", "width").coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+        videoHeight = item.optLongValue("video_height", "height").coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+        videoRotation = if (rawVideoRotation == -1) 0 else rawVideoRotation,
     )
 }
 

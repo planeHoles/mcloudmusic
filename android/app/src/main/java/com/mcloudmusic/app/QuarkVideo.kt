@@ -34,7 +34,14 @@ data class VideoItem(
     val coverFid: String? = null,
     val subtitleFid: String? = null,
     val subtitleName: String? = null,
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
+    val videoRotation: Int = 0,
 ) {
+    /** True when Quark's metadata (or later the player) identifies a portrait video. */
+    val isPortraitVideo: Boolean
+        get() = isPortraitVideoSize(videoWidth, videoHeight, videoRotation)
+
     val subtitleMime: String?
         get() = when (subtitleName?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)) {
             "vtt" -> "text/vtt"
@@ -42,6 +49,19 @@ data class VideoItem(
             "srt" -> "application/x-subrip"
             else -> null
         }
+}
+
+/**
+ * Returns true for a display-oriented portrait video. Some phone clips store
+ * landscape-coded frames with a 90/270 degree rotation flag, so the rotation
+ * is applied before comparing dimensions.
+ */
+internal fun isPortraitVideoSize(width: Int, height: Int, rotationDegrees: Int = 0): Boolean {
+    if (width <= 0 || height <= 0) return false
+    val rotated = rotationDegrees % 180 != 0
+    val displayWidth = if (rotated) height else width
+    val displayHeight = if (rotated) width else height
+    return displayHeight > displayWidth
 }
 
 data class VideoIndex(
@@ -123,6 +143,9 @@ internal fun buildVideoItems(
             coverFid = cover?.fid,
             subtitleFid = subtitle?.fid,
             subtitleName = subtitle?.name,
+            videoWidth = file.videoWidth,
+            videoHeight = file.videoHeight,
+            videoRotation = file.videoRotation,
         )
     }
 }
@@ -204,7 +227,10 @@ internal fun VideoIndex.toJson(): String {
                 .put("sizeBytes", video.sizeBytes)
                 .put("coverFid", video.coverFid ?: "")
                 .put("subtitleFid", video.subtitleFid ?: "")
-                .put("subtitleName", video.subtitleName ?: ""),
+                .put("subtitleName", video.subtitleName ?: "")
+                .put("videoWidth", video.videoWidth)
+                .put("videoHeight", video.videoHeight)
+                .put("videoRotation", video.videoRotation),
         )
     }
     root.put("videos", array)
@@ -230,6 +256,9 @@ internal fun parseVideoIndex(raw: String): VideoIndex? = try {
                     coverFid = obj.optString("coverFid").takeIf { it.isNotBlank() },
                     subtitleFid = obj.optString("subtitleFid").takeIf { it.isNotBlank() },
                     subtitleName = obj.optString("subtitleName").takeIf { it.isNotBlank() },
+                    videoWidth = obj.optInt("videoWidth", 0).coerceAtLeast(0),
+                    videoHeight = obj.optInt("videoHeight", 0).coerceAtLeast(0),
+                    videoRotation = obj.optInt("videoRotation", 0),
                 ),
             )
         }

@@ -86,4 +86,62 @@ class VideoModelsTest {
         assertEquals(1, restored?.videos?.size)
         assertEquals("v1", restored?.videos?.single()?.id)
     }
+
+    @Test
+    fun parsesVideoDimensionsAndKeepsPortraitFlagThroughIndexRoundTrip() {
+        val page = parseQuarkFolderPage(
+            """{"status":200,"code":0,"data":{"total":2,"list":[
+                {"fid":"v1","file_name":"vertical.mp4","dir":false,"size":100,"format_type":"video/mp4","video_width":720,"video_height":1280,"video_rotate":-1},
+                {"fid":"v2","file_name":"wide.mp4","dir":false,"size":200,"format_type":"video/mp4","video_width":1920,"video_height":1080}
+            ]}}""",
+        )
+        assertEquals(2, page.items.size)
+        val verticalFile = page.items.first { it.fid == "v1" }
+        assertEquals(720, verticalFile.videoWidth)
+        assertEquals(1280, verticalFile.videoHeight)
+        assertEquals(0, verticalFile.videoRotation)
+
+        val videos = buildVideoItems(
+            folderFid = "folder-x",
+            folderName = "X-Video",
+            folderPath = listOf("X-Video", "2027-01-02"),
+            rootName = "X-Video",
+            videoFiles = page.items,
+            imageFiles = emptyList(),
+            subtitleFiles = emptyList(),
+        )
+        val vertical = videos.first { it.id == "v1" }
+        val wide = videos.first { it.id == "v2" }
+        assertTrue(vertical.isPortraitVideo)
+        assertFalse(wide.isPortraitVideo)
+
+        val index = VideoIndex(
+            rootFid = "root-x",
+            rootName = "X-Video",
+            scannedAt = 1_700_000_000_000L,
+            complete = true,
+            foldersScanned = 1,
+            failedFolders = 0,
+            videos = videos,
+        )
+        val restored = parseVideoIndex(index.toJson())
+        val restoredVertical = restored?.videos?.first { it.id == "v1" }
+        assertEquals(720, restoredVertical?.videoWidth)
+        assertEquals(1280, restoredVertical?.videoHeight)
+        assertEquals(0, restoredVertical?.videoRotation)
+        assertTrue(restoredVertical?.isPortraitVideo == true)
+        assertFalse(restored?.videos?.first { it.id == "v2" }?.isPortraitVideo == true)
+    }
+
+    @Test
+    fun detectsPortraitAfterApplyingRotationAndRejectsUnknownSize() {
+        assertTrue(isPortraitVideoSize(720, 1280))
+        assertFalse(isPortraitVideoSize(1280, 720))
+        assertTrue(isPortraitVideoSize(1280, 720, rotationDegrees = 90))
+        assertTrue(isPortraitVideoSize(1280, 720, rotationDegrees = 270))
+        assertFalse(isPortraitVideoSize(1280, 720, rotationDegrees = 180))
+        assertFalse(isPortraitVideoSize(0, 1280))
+        assertFalse(isPortraitVideoSize(720, 0))
+        assertFalse(isPortraitVideoSize(-720, 1280))
+    }
 }

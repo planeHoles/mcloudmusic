@@ -760,6 +760,7 @@ private fun VideoPlayerScreen(
     var controlsVisible by remember(video.id) { mutableStateOf(true) }
     var controlsInteraction by remember(video.id) { mutableIntStateOf(0) }
     var speedMenuOpen by remember(video.id) { mutableStateOf(false) }
+    var playerPortraitVideo by remember(video.id) { mutableStateOf<Boolean?>(null) }
     val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -822,6 +823,15 @@ private fun VideoPlayerScreen(
             ended = exoPlayer.playbackState == Player.STATE_ENDED
             error = exoPlayer.playerError?.let { err ->
                 listOfNotNull(err.errorCodeName, err.message?.takeIf { it.isNotBlank() }).joinToString(" · ").take(240)
+            }
+            val videoSize = exoPlayer.videoSize
+            if (videoSize.width > 0 && videoSize.height > 0) {
+                val portrait = isPortraitVideoSize(
+                    videoSize.width,
+                    videoSize.height,
+                    videoSize.unappliedRotationDegrees,
+                )
+                if (playerPortraitVideo != portrait) playerPortraitVideo = portrait
             }
             delay(250L)
         }
@@ -901,13 +911,18 @@ private fun VideoPlayerScreen(
         subtitleCues.lastOrNull { position >= it.startMs && position < it.endMs }
     } else null
 
-    if (landscape) {
+    // Prefer the player's decoded dimensions; fall back to the Quark index
+    // metadata so a freshly opened portrait clip is laid out correctly at once.
+    val portraitVideo = playerPortraitVideo ?: video.isPortraitVideo
+    val fullscreenVideo = landscape || portraitVideo
+
+    if (fullscreenVideo) {
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             PlayerSurface(exoPlayer, Modifier.fillMaxSize())
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 60.dp, bottom = 150.dp)
+                    .padding(top = if (landscape) 60.dp else 84.dp, bottom = 150.dp)
                     .holdForDoubleSpeed(
                         videoId = video.id,
                         onHoldChanged = { holdingFast = it },
@@ -938,7 +953,14 @@ private fun VideoPlayerScreen(
             activeCue?.let { cue ->
                 VideoSubtitleOverlay(
                     text = cue.text,
-                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 120.dp, end = 120.dp, bottom = landscapeSubtitleBottom),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(
+                            start = if (landscape) 120.dp else 18.dp,
+                            end = if (landscape) 120.dp else 18.dp,
+                            bottom = landscapeSubtitleBottom,
+                        ),
                 )
             }
             if (holdingFast) {
@@ -964,13 +986,20 @@ private fun VideoPlayerScreen(
                     subtitlesOn = subtitlesOn,
                     hasSubtitle = hasSubtitle,
                     speed = speed,
-                    landscape = true,
+                    landscape = landscape,
                     onSeek = { showControls(); exoPlayer.seekTo(it) },
                     onTogglePlay = { showControls(); togglePlay() },
                     onToggleSubtitle = { showControls(); subtitlesOn = !subtitlesOn },
                     onSpeed = { showControls(); speed = it },
                     onRotate = { showControls(); toggleOrientation() },
                     onSpeedMenuExpanded = { speedMenuOpen = it },
+                )
+            }
+            if (buffering && error == null) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.align(Alignment.Center).size(30.dp),
                 )
             }
             if (error != null) {
